@@ -60,8 +60,14 @@ Notes:
 
 In the Notion team table, enable each participant and paste their Slack member ID
 into the `Slack ID` text column. Use **Copy member ID** in their Slack profile.
-An empty ID keeps the teammate in pairing only. Duplicate or malformed IDs stop
-the run before it writes anything.
+An empty ID keeps the teammate in pairing only. Duplicate or malformed IDs and
+observers without IDs stop the run before it writes anything.
+
+Check `Duty observer` for enabled teammates who should receive every duty alert,
+even on vacation. Observers still take regular turns. The group includes each
+person once, and the announcement names only the developer on duty. Uncheck
+the box to return to receiving alerts only when assigned, starting with the
+next weekly update.
 
 Each Monday the bot chooses the next enabled teammate available for all five
 weekdays. The rotation follows Notion page IDs starting the week of December 14,
@@ -74,8 +80,8 @@ before creating pair sessions. Grant the bot `usergroups:write` and confirm that
 workspace members can edit user groups before enabling live runs.
 See [Slack's requirements](https://docs.slack.dev/reference/methods/usergroups.users.update/).
 A failed update stops the run so it can be retried. If nobody can cover the
-week, the group stays unchanged and the bot reports the gap in the run log and
-any pair announcement.
+week, the bot reports the gap and keeps only observers in the group. With no
+assignment and no observers, it leaves the group unchanged.
 
 ### 3. Run the project locally
 

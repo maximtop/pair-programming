@@ -215,6 +215,7 @@ const queryDatabase = async (
 const TeamMembersColumn = {
     Name: 'Name',
     SlackId: 'Slack ID',
+    DutyObserver: 'Duty observer',
     Enabled: 'Enabled',
 };
 
@@ -230,13 +231,15 @@ const PairSessionsColumn = {
 };
 
 /**
- * A missing Slack ID excludes a teammate from duty only.
- * @param page Notion roster entry with the teammate's name and optional Slack ID.
- * @return The teammate's page ID, display name and Slack ID, with an empty string for a missing Slack ID.
+ * Read duty settings while allowing pairing-only teammates to omit their Slack ID.
+ * @param page Notion roster entry with the teammate's name and duty settings.
+ * @return The teammate's identity and whether they receive alerts every week.
  */
 export const parseTeamMember = (page: PageObjectResponse): TeamMember => {
     const nameProperty = page.properties[TeamMembersColumn.Name];
     const slackProperty = page.properties[TeamMembersColumn.SlackId];
+    const observerProperty = page.properties[TeamMembersColumn.DutyObserver];
+    const dutyObserver = observerProperty?.type === 'checkbox' && observerProperty.checkbox;
 
     const name = nameProperty?.type === 'title' && nameProperty.title.length > 0
         ? nameProperty.title[0].plain_text
@@ -249,7 +252,11 @@ export const parseTeamMember = (page: PageObjectResponse): TeamMember => {
         throw new Error(`Invalid Slack ID for ${name} in Notion`);
     }
 
-    return { id: page.id, name, slackId };
+    if (dutyObserver && !slackId) {
+        throw new Error(`Missing Slack ID for duty observer ${name} in Notion`);
+    }
+
+    return { id: page.id, name, slackId, dutyObserver };
 };
 
 /**
@@ -858,9 +865,11 @@ export const buildPairingPlan = (input: PairingPlanInput): PairingPlan => {
         .map((session) => ({ ...session, weight: getSessionWeight(session.date, now) }));
     const pairs = generatePairProgrammingSessions(available, history);
     const pairedIds = new Set(pairs.flat().map((member) => member.id));
+    const duty = getDuty(teamMembers, vacations, now);
 
     return {
-        duty: getDuty(teamMembers, vacations, now),
+        duty,
+        dutyGroup: teamMembers.filter((member) => member.dutyObserver || member.id === duty?.id),
         pairs,
         unpaired: available.filter((member) => !pairedIds.has(member.id)),
         onVacation: teamMembers.filter((member) => !availableIds.has(member.id)),

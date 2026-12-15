@@ -15,9 +15,22 @@ describe('slack', () => {
 
     it('replaces the entire group with one member in a single call', async () => {
         update.mockResolvedValueOnce({ ok: true, usergroup: { id: DUTY_GROUP_ID, users: ['UALICE'] } });
-        await updateDutyGroup(duty.slackId);
+        await updateDutyGroup([duty.slackId]);
         expect(update).toHaveBeenCalledWith({ usergroup: DUTY_GROUP_ID, users: 'UALICE' });
         expect(update).toHaveBeenCalledTimes(1);
+    });
+
+    it('sends the developer and observers together and accepts a reordered confirmation', async () => {
+        const users = ['UBOB', 'UKATE', 'UALICE'];
+        update.mockResolvedValueOnce({ ok: true, usergroup: { id: DUTY_GROUP_ID, users } });
+        await updateDutyGroup(['UALICE', 'UBOB', 'UKATE']);
+        expect(update).toHaveBeenLastCalledWith({ usergroup: DUTY_GROUP_ID, users: 'UALICE,UBOB,UKATE' });
+    });
+
+    it('rejects a confirmation that omits an observer even with the expected member count', async () => {
+        const users = ['UALICE', 'UALICE'];
+        update.mockResolvedValueOnce({ ok: true, usergroup: { id: DUTY_GROUP_ID, users } });
+        await expect(updateDutyGroup(['UALICE', 'UBOB'])).rejects.toThrow('Slack did not confirm');
     });
 
     it.each([
@@ -27,7 +40,7 @@ describe('slack', () => {
         { id: DUTY_GROUP_ID, users: ['UALICE', 'UBOB'] },
     ])('rejects an unconfirmed group update: %j', async (usergroup) => {
         update.mockResolvedValueOnce({ ok: true, usergroup });
-        await expect(updateDutyGroup(duty.slackId)).rejects.toThrow('Slack did not confirm');
+        await expect(updateDutyGroup([duty.slackId])).rejects.toThrow('Slack did not confirm');
     });
 
     describe('buildSimpleMessage', () => {

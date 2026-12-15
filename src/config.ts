@@ -25,6 +25,6 @@ export const PROJECTS_TABLE_ID = '09ec81ba05ac4c48882c48989bb66294';
 export const SLACK_CHANNEL = 'CVDTRTE91';
 
 /**
- * Slack user group whose entire membership follows the duty rotation.
+ * Slack user group for the weekly developer and duty observers.
  */
 export const DUTY_GROUP_ID = 'S0CSS2M961Y';

@@ -19,6 +19,7 @@ const member = (name: string): TeamMember => ({ id: name.toLowerCase(), name, sl
 const duty = member('Alice');
 const plan: PairingPlan = {
     duty,
+    dutyGroup: [duty, member('John')],
     pairs: [[member('Max'), member('Bob')]],
     unpaired: [member('Alice')],
     onVacation: [member('John'), member('Kate')],
@@ -27,11 +28,12 @@ const plan: PairingPlan = {
 describe('describePlan', () => {
     it('lists the pairs, the unpaired member and the members on vacation', () => {
         expect(describePlan(plan))
-            .toBe('Pairs:\n1. Max & Bob\nNo pair this week: Alice\nOn vacation: John, Kate\nOn duty: Alice');
+            .toBe('Pairs:\n1. Max & Bob\nNo pair this week: Alice\nOn vacation: John, Kate'
+                + '\nOn duty: Alice\nDuty group: Alice, John');
     });
 
     it('says when there are no pairs', () => {
-        expect(describePlan({ pairs: [], unpaired: [], onVacation: [], duty: null }))
+        expect(describePlan({ pairs: [], unpaired: [], onVacation: [], duty: null, dutyGroup: [] }))
             .toContain('Pairs:\n(none)');
     });
 });
@@ -61,7 +63,7 @@ describe('main', () => {
         expect(logSpy).toHaveBeenCalledWith(describePlan(plan));
         expect(addPairSessions).toHaveBeenCalledWith(plan.pairs);
         expect(publishToSlack).toHaveBeenCalledWith(plan);
-        expect(updateDutyGroup).toHaveBeenCalledWith(duty.slackId);
+        expect(updateDutyGroup).toHaveBeenCalledWith(['UALICE', 'UJOHN']);
     });
 
     it('previews duty without touching Slack or Notion', async () => {
@@ -80,25 +82,33 @@ describe('main', () => {
         expect(publishToSlack).not.toHaveBeenCalled();
 
         await main({ dryRun: false });
-        expect(updateDutyGroup).toHaveBeenCalledWith(duty.slackId);
+        expect(updateDutyGroup).toHaveBeenCalledWith(['UALICE', 'UJOHN']);
         expect(addPairSessions).toHaveBeenCalledTimes(1);
         expect(publishToSlack).toHaveBeenCalledWith(plan);
     });
 
     it('updates duty even when the only available developer cannot form a pair', async () => {
-        jest.mocked(getPairingPlan).mockResolvedValue({ ...plan, pairs: [], duty });
+        jest.mocked(getPairingPlan).mockResolvedValue({ ...plan, pairs: [], dutyGroup: [duty] });
         await main({ dryRun: false });
-        expect(updateDutyGroup).toHaveBeenCalledWith(duty.slackId);
+        expect(updateDutyGroup).toHaveBeenCalledWith([duty.slackId]);
         expect(addPairSessions).not.toHaveBeenCalled();
         expect(publishToSlack).not.toHaveBeenCalled();
     });
 
-    it('keeps the previous group and reports a gap when nobody can cover the whole week', async () => {
-        jest.mocked(getPairingPlan).mockResolvedValue({ ...plan, duty: null });
+    it('keeps only observers when nobody is available for duty', async () => {
+        jest.mocked(getPairingPlan).mockResolvedValue({ ...plan, duty: null, dutyGroup: [member('John')] });
+        await main({ dryRun: false });
+        expect(updateDutyGroup).toHaveBeenCalledWith(['UJOHN']);
+        expect(getLog()).toContain('nobody available');
+    });
+
+    it('keeps the previous group when nobody is available and there are no observers', async () => {
+        const noDuty = { ...plan, duty: null, dutyGroup: [] };
+        jest.mocked(getPairingPlan).mockResolvedValue(noDuty);
         await main({ dryRun: false });
         expect(updateDutyGroup).not.toHaveBeenCalled();
         expect(getLog()).toContain('nobody available');
-        expect(publishToSlack).toHaveBeenCalledWith({ ...plan, duty: null });
+        expect(publishToSlack).toHaveBeenCalledWith(noDuty);
     });
 
     it('does nothing when the pairs for this week are already generated', async () => {
@@ -127,7 +137,7 @@ describe('main', () => {
     });
 
     it('writes and posts nothing when there are no pairs', async () => {
-        jest.mocked(getPairingPlan).mockResolvedValue({ pairs: [], unpaired: [], onVacation: [], duty: null });
+        jest.mocked(getPairingPlan).mockResolvedValue({ ...plan, pairs: [], duty: null, dutyGroup: [] });
 
         await main({ dryRun: false });
 

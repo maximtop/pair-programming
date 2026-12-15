@@ -46,7 +46,8 @@ export const describePlan = (plan: PairingPlan): string => {
         lines.push(`On vacation: ${names(plan.onVacation)}`);
     }
 
-    lines.push(`On duty: ${plan.duty?.name ?? 'nobody available, Slack group unchanged'}`);
+    lines.push(`On duty: ${plan.duty?.name ?? 'nobody available'}`);
+    lines.push(`Duty group: ${plan.dutyGroup.length ? names(plan.dutyGroup) : 'unchanged'}`);
 
     return lines.join('\n');
 };
@@ -83,8 +84,8 @@ export const main = async ({ dryRun }: RunOptions): Promise<void> => {
     }
 
     // A failed Slack update must be retryable before the Notion rerun guard takes effect.
-    if (plan.duty) {
-        await updateDutyGroup(plan.duty.slackId);
+    if (plan.dutyGroup.length > 0) {
+        await updateDutyGroup(plan.dutyGroup.map((member) => member.slackId));
     }
 
     if (plan.pairs.length === 0) {

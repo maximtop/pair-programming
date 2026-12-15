@@ -369,9 +369,10 @@ describe('Notion page parsing', () => {
             Name: { type: 'title', title: [text('Alice')] },
             Slack: { type: 'rich_text', rich_text: [text('alice')] },
             'Slack ID': { type: 'rich_text', rich_text: [text(' U1'), text('23 ')] },
+            'Duty observer': { type: 'checkbox', checkbox: true },
         });
 
-        expect(parseTeamMember(page)).toEqual({ id: 'page-1', name: 'Alice', slackId: 'U123' });
+        expect(parseTeamMember(page)).toEqual({ id: 'page-1', name: 'Alice', slackId: 'U123', dutyObserver: true });
     });
 
     it('keeps members with a missing Slack ID available for pairing', () => {
@@ -380,7 +381,15 @@ describe('Notion page parsing', () => {
             Slack: { type: 'rich_text', rich_text: [] },
         });
 
-        expect(parseTeamMember(page)).toEqual({ id: 'page-1', name: 'Unknown', slackId: '' });
+        expect(parseTeamMember(page)).toEqual({ id: 'page-1', name: 'Unknown', slackId: '', dutyObserver: false });
+    });
+
+    it('rejects an observer who cannot receive alerts', () => {
+        const page = createPage({
+            Name: { type: 'title', title: [text('Alice')] },
+            'Duty observer': { type: 'checkbox', checkbox: true },
+        });
+        expect(() => parseTeamMember(page)).toThrow('Missing Slack ID for duty observer Alice');
     });
 
     it('rejects a list of users in a single Slack ID field', () => {

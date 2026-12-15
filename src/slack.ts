@@ -8,25 +8,27 @@ import 'dotenv/config';
 const web = new WebClient(process.env.SLACK_TOKEN);
 
 /**
- * Make the selected developer the sole member of the duty group and verify Slack's response.
- * @param userId Slack member ID of the developer on duty.
+ * Replace the duty group and check the membership regardless of Slack's response order.
+ * @param userIds Unique Slack IDs of the assigned developer and any observers.
  * @return A promise that resolves once Slack confirms the exact group membership.
  */
-export const updateDutyGroup = async (userId: string): Promise<void> => {
-    const { usergroup } = await web.usergroups.users.update({ usergroup: DUTY_GROUP_ID, users: userId });
-    if (usergroup?.id !== DUTY_GROUP_ID || usergroup.users?.length !== 1 || usergroup.users[0] !== userId) {
+export const updateDutyGroup = async (userIds: string[]): Promise<void> => {
+    const { usergroup } = await web.usergroups.users.update({ usergroup: DUTY_GROUP_ID, users: userIds.join(',') });
+    const confirmed = new Set(usergroup?.users);
+    if (usergroup?.id !== DUTY_GROUP_ID || usergroup.users?.length !== userIds.length
+        || !userIds.every((id) => confirmed.has(id))) {
         throw new Error('Slack did not confirm the expected duty group membership.');
     }
 };
 
 /**
- * Mention the assigned developer or explain why the group stayed unchanged.
+ * Mention only the assigned developer, even when observers also receive alerts.
  * @param duty Developer to mention, or null if nobody can cover the week.
- * @return A Slack mention with the duty label or a notice that the group is unchanged.
+ * @return A Slack mention with the duty label or a notice that nobody is available.
  */
 const dutyText = (duty: TeamMember | null): string => (duty
     ? `On duty this week: <@${duty.slackId}>`
-    : 'On duty this week: nobody available. The Slack group is unchanged.');
+    : 'On duty this week: nobody available.');
 
 /**
  * List the available teammates who sit out this week.

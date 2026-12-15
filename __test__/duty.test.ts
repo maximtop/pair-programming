@@ -18,6 +18,25 @@ const plan = (
 describe('weekly duty', () => {
     const friday = { id: 'v1', memberId: 'alice', start: '2026-12-18', end: null };
 
+    it('keeps both observers in the group without duplicating an observer on duty', () => {
+        const roster = team.map((member) => ({ ...member, dutyObserver: member.id !== 'bob' }));
+        const first = plan(14, [], roster);
+        expect(first.duty?.name).toBe('alice');
+        expect(first.dutyGroup.map((member) => member.name).sort()).toEqual(['alice', 'kate']);
+
+        const second = plan(21, [], roster);
+        expect(second.duty?.name).toBe('bob');
+        expect(second.dutyGroup.map((member) => member.name).sort()).toEqual(['alice', 'bob', 'kate']);
+    });
+
+    it('keeps observers on vacation in the group even when nobody can take duty', () => {
+        const roster = team.map((member) => ({ ...member, dutyObserver: member.id === 'alice' }));
+        const vacations = team.map(({ id }) => ({ ...friday, start: '2026-12-14', end: friday.start, memberId: id }));
+        const result = plan(14, vacations, roster);
+        expect(result.duty).toBeNull();
+        expect(result.dutyGroup.map((member) => member.name)).toEqual(['alice']);
+    });
+
     it('rotates by Notion page ID every Monday, independently of Notion row order', () => {
         expect(plan(14).duty?.slackId).toBe('UALICE');
         expect(plan(20, [], [...team].reverse()).duty).toEqual(plan(14).duty);

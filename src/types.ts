@@ -16,6 +16,11 @@ export interface TeamMember {
      * Slack member ID for duty rotation, or an empty string for pairing only.
      */
     slackId: string;
+
+    /**
+     * Receive duty alerts every week, including during vacations.
+     */
+    dutyObserver?: boolean;
 }
 
 /**
@@ -41,6 +46,11 @@ export interface PairingPlan {
      * Null when nobody can cover the entire working week.
      */
     duty: TeamMember | null;
+
+    /**
+     * Everyone who should receive duty alerts, including the assigned developer and observers.
+     */
+    dutyGroup: TeamMember[];
 
     /**
      * Weekly partner assignments in announcement order.
