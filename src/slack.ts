@@ -1,11 +1,22 @@
 import { Block, WebClient } from '@slack/web-api';
 
-import { Pair, TeamMember } from './types';
+import { DutyAssignment, Pair, PairingPlan, TeamMember } from './types';
 import { SLACK_CHANNEL } from './config';
 
 import 'dotenv/config';
 
 const web = new WebClient(process.env.SLACK_TOKEN);
+
+export const updateDutyGroup = async ({ groupId, userId }: DutyAssignment): Promise<void> => {
+    const { usergroup } = await web.usergroups.users.update({ usergroup: groupId, users: userId });
+    if (usergroup?.id !== groupId || usergroup.users?.length !== 1 || usergroup.users[0] !== userId) {
+        throw new Error('Slack did not confirm the expected duty group membership.');
+    }
+};
+
+const dutyText = (duty: DutyAssignment | null): string => (duty
+    ? `On duty this week: <@${duty.userId}>`
+    : 'On duty this week: nobody available. The Slack group is unchanged.');
 
 /**
  * Builds the line naming the members left without a pair
@@ -17,10 +28,12 @@ const buildUnpairedText = (unpaired: TeamMember[]): string => {
 
 /**
  * Builds a rich message to publish to Slack
- * @param pairs
- * @param unpaired
  */
-export const buildRichMessage = (pairs: Pair<TeamMember>[], unpaired: TeamMember[]): Block[] => {
+export const buildRichMessage = (
+    pairs: Pair<TeamMember>[],
+    unpaired: TeamMember[],
+    duty?: DutyAssignment | null,
+): Block[] => {
     let blocks = [
         {
             type: 'section',
@@ -53,6 +66,10 @@ export const buildRichMessage = (pairs: Pair<TeamMember>[], unpaired: TeamMember
         });
     }
 
+    if (duty !== undefined) {
+        blocks.push({ type: 'section', text: { type: 'mrkdwn', text: dutyText(duty) } });
+    }
+
     blocks = blocks.concat([
         {
             type: 'divider',
@@ -70,10 +87,12 @@ export const buildRichMessage = (pairs: Pair<TeamMember>[], unpaired: TeamMember
 
 /**
  * Builds a simple message to publish to Slack
- * @param pairs
- * @param unpaired
  */
-export const buildSimpleMessage = (pairs: Pair<TeamMember>[], unpaired: TeamMember[]): string => {
+export const buildSimpleMessage = (
+    pairs: Pair<TeamMember>[],
+    unpaired: TeamMember[],
+    duty?: DutyAssignment | null,
+): string => {
     const result = ['Current week pairs:'];
     pairs.forEach((pair, idx) => {
         const pairText = `${idx + 1}. ${pair[0].name} & ${pair[1].name}`;
@@ -82,18 +101,19 @@ export const buildSimpleMessage = (pairs: Pair<TeamMember>[], unpaired: TeamMemb
     if (unpaired.length > 0) {
         result.push(buildUnpairedText(unpaired));
     }
+    if (duty !== undefined) {
+        result.push(dutyText(duty));
+    }
     result.push('cc @extensions');
     return result.join('\n');
 };
 
 /**
  * Publishes a message to Slack
- * @param pairs
- * @param unpaired
  */
-export const publishToSlack = async (pairs: Pair<TeamMember>[], unpaired: TeamMember[]): Promise<void> => {
-    const richMessage = buildRichMessage(pairs, unpaired);
-    const simpleMessage = buildSimpleMessage(pairs, unpaired);
+export const publishToSlack = async ({ pairs, unpaired, duty }: PairingPlan): Promise<void> => {
+    const richMessage = buildRichMessage(pairs, unpaired, duty);
+    const simpleMessage = buildSimpleMessage(pairs, unpaired, duty);
 
     await web.chat.postMessage({
         channel: SLACK_CHANNEL,

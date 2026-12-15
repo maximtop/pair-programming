@@ -56,6 +56,34 @@ Notes:
 - `SLACK_TOKEN` is used by the Slack Web API client in [src/slack.ts](src/slack.ts).
 - Database IDs and the Slack channel ID are hard-coded in [src/config.ts](src/config.ts). If you need to point the script at a different workspace or channel, update that file deliberately.
 
+#### Optional weekly duty rotation
+
+Leave `SLACK_DUTY` empty to run pairing alone. To preview rotation, put a single
+line like this in your local `.env` and run `yarn start --dry-run`.
+
+```dotenv
+SLACK_DUTY='{"groupId":"S0123456789","firstMonday":"2026-12-21","members":{"alice":"U0123456789","bob":"U9876543210"}}'
+```
+
+Use the ID of a dedicated Slack user group. **Each update replaces its entire
+membership.** The keys in `members` must match the `Slack` column in Notion.
+List them in rotation order and use Slack member IDs as values. This avoids a
+Slack directory lookup. Only enabled teammates in the mapping participate.
+
+The first turn starts on `firstMonday` in the team's time zone. A single weekday
+off rules out duty for that week. The next turn follows whoever covered it.
+The bot reconstructs turns from the current roster and vacation history, so
+editing either can shift the schedule. To restart the rotation, set a new
+first Monday and put the next person first.
+
+For scheduled runs, grant the bot `usergroups:write` and confirm that workspace
+members can edit user groups. See [Slack's requirements](https://docs.slack.dev/reference/methods/usergroups.users.update/).
+Set the `SLACK_DUTY` Actions secret to the raw JSON without the outer single quotes.
+The next eligible run updates the group before creating pair sessions. A failed
+update stops the run so it can be retried. If nobody can cover the week, the
+bot leaves the previous membership in place and reports the gap in the run log
+and any pair announcement.
+
 ### 3. Run the project locally
 
 To see this week’s pairs without changing anything, use a dry run:
@@ -65,7 +93,7 @@ yarn start --dry-run
 ```
 
 A dry run reads Notion, prints the pairs, who is left without a pair, and who is
-skipped because of a vacation, and stops. It does not write to Notion or post to Slack, and it
+skipped because of a vacation, and the optional duty assignment. It leaves Notion and Slack unchanged and
 needs only `NOTION_API_KEY`.
 
 If the pairs for the current week are already generated, a dry run leaves this
@@ -82,6 +110,7 @@ What this does:
 
 - Loads team members, vacations, and previous pair sessions from Notion
 - Computes this week’s pairings and prints them to the log
+- Updates the configured duty group and names the developer in the weekly announcement
 - Creates planned pair-session entries in Notion
 - Posts the resulting list to Slack, naming the teammate left without a pair
 
@@ -92,8 +121,8 @@ Important:
 - A real run does nothing if the integration has already created pair sessions
   since Monday of the current week. See
   [The run says pairs are already generated](#the-run-says-pairs-are-already-generated).
-- A real run writes and posts nothing when fewer than two teammates are
-  available.
+- With fewer than two available teammates the bot skips pair sessions and the
+  announcement. It can still assign duty to one available teammate.
 
 ## Development Workflow
 
@@ -163,7 +192,7 @@ Temporary fallback guidance:
 Operational caution:
 
 - A manual run of [generate-pairs.yml](.github/workflows/generate-pairs.yml) performs live writes to Notion and Slack unless you tick its `dry_run` input.
-- With `dry_run` ticked, the workflow runs `yarn start --dry-run` and only prints the pairs to the job log.
+- With `dry_run` ticked, the workflow runs `yarn start --dry-run` and only prints the plan to the job log.
 - Run that workflow without `dry_run` only when you are prepared for those external side effects.
 - The schedule is Monday 05:05 in `Europe/Nicosia`. GitHub starts scheduled runs hours late (5 to 9 hours in autumn 2026), so the early schedule brings the pairs to Slack around midday instead of the afternoon. Keep the run on Monday: the week of the rerun guard and of the vacation rule starts on Monday.
 - The workflow runs `yarn start` with `TZ=Europe/Nicosia`, so the week starts on Monday in the team’s time zone and dates match a local run. Keep it in step with the `timezone` of the schedule.

@@ -1,9 +1,9 @@
 import { addPairSessions, getPairingPlan, getSessionIdsGeneratedThisWeek } from './notion';
-import { publishToSlack } from './slack';
+import { publishToSlack, updateDutyGroup } from './slack';
 import { PairingPlan } from './types';
 
 export interface RunOptions {
-    // Print the plan without writing to Notion or posting to Slack
+    // Print the plan without changing Notion or Slack
     dryRun: boolean;
 }
 
@@ -36,6 +36,10 @@ export const describePlan = (plan: PairingPlan): string => {
         lines.push(`On vacation: ${names(plan.onVacation)}`);
     }
 
+    if (plan.duty !== undefined) {
+        lines.push(`On duty: ${plan.duty?.name ?? 'nobody available, Slack group unchanged'}`);
+    }
+
     return lines.join('\n');
 };
 
@@ -56,7 +60,7 @@ export const main = async ({ dryRun }: RunOptions): Promise<void> => {
     log(describePlan(plan));
 
     if (dryRun) {
-        log('Dry run: nothing is written to Notion or posted to Slack.');
+        log('Dry run: Notion and Slack are unchanged.');
         if (generatedIds.length > 0) {
             log(`${generatedIds.length} sessions are already generated this week, so a real run would do nothing. `
                 + 'The plan above leaves them out of the history: it is what this code would generate for this week.');
@@ -64,11 +68,16 @@ export const main = async ({ dryRun }: RunOptions): Promise<void> => {
         return;
     }
 
+    // A failed Slack update must be retryable before the Notion rerun guard takes effect.
+    if (plan.duty) {
+        await updateDutyGroup(plan.duty);
+    }
+
     if (plan.pairs.length === 0) {
-        log('Fewer than two members are available: nothing is written to Notion or posted to Slack.');
+        log('Fewer than two members are available: no pair sessions or announcement.');
         return;
     }
 
     await addPairSessions(plan.pairs);
-    await publishToSlack(plan.pairs, plan.unpaired);
+    await publishToSlack(plan);
 };

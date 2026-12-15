@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
     inputs:
       dry_run:
-        description: 'Print the pairs without writing to Notion or posting to Slack'
+        description: 'Print the weekly plan without changing Notion or Slack'
         type: boolean
         default: false
 
@@ -40,3 +40,4 @@ jobs:
           TZ: Europe/Nicosia
           NOTION_API_KEY: ${{ secrets.NOTION_API_KEY }}
           SLACK_TOKEN: ${{ secrets.SLACK_TOKEN }}
+          SLACK_DUTY: ${{ secrets.SLACK_DUTY }}

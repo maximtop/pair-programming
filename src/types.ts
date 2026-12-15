@@ -10,7 +10,15 @@ export interface BaseTeamMember {
     id: string;
 }
 
+export interface DutyAssignment {
+    groupId: string;
+    userId: string;
+    name: string;
+}
+
 export interface PairingPlan {
+    // Undefined before activation, null when nobody can cover the week.
+    duty?: DutyAssignment | null;
     pairs: Pair<TeamMember>[];
     // Available members left without a pair (one member when the available count is odd)
     unpaired: TeamMember[];

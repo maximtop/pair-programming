@@ -7,15 +7,17 @@ import type {
 } from '@notionhq/client/build/src/api-endpoints';
 import {
     addDays,
+    addWeeks,
     differenceInCalendarDays,
     format,
     parseISO,
     startOfWeek,
 } from 'date-fns';
 
-import { PAIR_SESSIONS_TABLE_ID, TEAM_MEMBERS_TABLE_ID, VACATIONS_TABLE_ID } from './config';
+import { DutyConfig, getDutyConfig, PAIR_SESSIONS_TABLE_ID, TEAM_MEMBERS_TABLE_ID, VACATIONS_TABLE_ID } from './config';
 import {
     BaseTeamMember,
+    DutyAssignment,
     Pair,
     PairingPlan,
     TeamMember,
@@ -609,7 +611,39 @@ export const getAvailableTeamMembers = <T extends BaseTeamMember>(
     });
 };
 
+// Replay the rotation against the vacation history already loaded for pairing.
+// Advance past the actual substitute so they don't inherit the next turn as well.
+const getDuty = (
+    config: DutyConfig,
+    teamMembers: TeamMember[],
+    vacations: Vacation[],
+    now: Date,
+): DutyAssignment | null | undefined => {
+    const { groupId, members, firstMonday } = config;
+    const roster = Object.keys(members)
+        .map((handle) => teamMembers.find((member) => member.slack === handle))
+        .filter((member) => member !== undefined);
+
+    let next = 0;
+    let duty: DutyAssignment | null | undefined;
+    for (let monday = parseISO(firstMonday); monday <= now; monday = addWeeks(monday, 1)) {
+        const days = getWorkingDays(monday);
+        duty = null;
+        for (let i = 0; i < roster.length; i += 1) {
+            const member = roster[next];
+            next = (next + 1) % roster.length;
+            const away = vacations.some((v) => v.memberId === member.id && days.some((day) => coversDay(v, day)));
+            if (!away) {
+                duty = { groupId, userId: members[member.slack], name: member.name };
+                break;
+            }
+        }
+    }
+    return duty;
+};
+
 interface PairingPlanInput {
+    dutyConfig?: DutyConfig;
     teamMembers: TeamMember[];
     vacations: Vacation[];
     previousPairSessions: PairSession[];
@@ -641,6 +675,7 @@ export const buildPairingPlan = (input: PairingPlanInput): PairingPlan => {
     const pairedIds = new Set(pairs.flat().map((member) => member.id));
 
     return {
+        duty: input.dutyConfig && getDuty(input.dutyConfig, teamMembers, vacations, now),
         pairs,
         unpaired: available.filter((member) => !pairedIds.has(member.id)),
         onVacation: teamMembers.filter((member) => !availableIds.has(member.id)),
@@ -658,6 +693,7 @@ export const getPairingPlan = async (now: Date, ignoredSessionIds: string[]): Pr
     const previousPairSessions = await getPreviousPairSessions(now);
 
     return buildPairingPlan({
+        dutyConfig: getDutyConfig(),
         teamMembers,
         vacations,
         previousPairSessions,
