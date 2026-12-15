@@ -9,6 +9,7 @@ const web = new WebClient(process.env.SLACK_TOKEN);
 
 /**
  * Make the selected developer the sole member of the duty group and verify Slack's response.
+ * @param userId Slack member ID of the developer on duty.
  */
 export const updateDutyGroup = async (userId: string): Promise<void> => {
     const { usergroup } = await web.usergroups.users.update({ usergroup: DUTY_GROUP_ID, users: userId });
@@ -19,21 +20,25 @@ export const updateDutyGroup = async (userId: string): Promise<void> => {
 
 /**
  * Mention the assigned developer or explain why the group stayed unchanged.
+ * @param duty Developer to mention, or null if nobody can cover the week.
  */
 const dutyText = (duty: TeamMember | null): string => (duty
     ? `On duty this week: <@${duty.slackId}>`
     : 'On duty this week: nobody available. The Slack group is unchanged.');
 
 /**
- * Builds the line naming the members left without a pair
- * @param unpaired
+ * List the available teammates who sit out this week.
+ * @param unpaired Teammates left over after pairing, excluding those on vacation.
  */
 const buildUnpairedText = (unpaired: TeamMember[]): string => {
     return `No pair this week: ${unpaired.map((member) => member.name).join(', ')}`;
 };
 
 /**
- * Builds a rich message to publish to Slack
+ * Build the Slack blocks for the weekly announcement.
+ * @param pairs Session partners in display order.
+ * @param unpaired Available teammates without a partner.
+ * @param duty Developer to mention, or null if nobody can cover the week.
  */
 export const buildRichMessage = (
     pairs: Pair<TeamMember>[],
@@ -90,7 +95,10 @@ export const buildRichMessage = (
 };
 
 /**
- * Builds a simple message to publish to Slack
+ * Build the plain-text fallback for the Slack announcement.
+ * @param pairs Session partners in display order.
+ * @param unpaired Available teammates without a partner.
+ * @param duty Developer to mention, or null if nobody can cover the week.
  */
 export const buildSimpleMessage = (
     pairs: Pair<TeamMember>[],
@@ -110,7 +118,11 @@ export const buildSimpleMessage = (
 };
 
 /**
- * Publishes a message to Slack
+ * Post the weekly announcement to the team channel.
+ * @param plan Weekly assignments to announce.
+ * @param plan.pairs Session partners in display order.
+ * @param plan.unpaired Available teammates without a partner.
+ * @param plan.duty Developer to mention, or null if nobody can cover the week.
  */
 export const publishToSlack = async ({ pairs, unpaired, duty }: PairingPlan): Promise<void> => {
     const richMessage = buildRichMessage(pairs, unpaired, duty);

@@ -59,6 +59,8 @@ export default tseslint.config(
                 enableFixer: false,
             }],
             'jsdoc/require-description': ['error', { contexts: ['any'] }],
+            'jsdoc/require-param': ['error', { enableFixer: false }],
+            'jsdoc/require-param-description': 'error',
         },
     },
     {

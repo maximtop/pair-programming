@@ -14,6 +14,7 @@ export interface RunOptions {
 
 /**
  * Write a status message to the CLI and GitHub Actions log.
+ * @param message Run status or plan to print.
  */
 const log = (message: string): void => {
     // eslint-disable-next-line no-console
@@ -21,8 +22,8 @@ const log = (message: string): void => {
 };
 
 /**
- * Describes the plan for the run log
- * @param plan
+ * Format the weekly plan for the run log.
+ * @param plan Pairings, absences and duty assignment for the selected week.
  */
 export const describePlan = (plan: PairingPlan): string => {
     const names = (members: { name: string }[]): string => members.map((member) => member.name).join(', ');
@@ -51,6 +52,8 @@ export const describePlan = (plan: PairingPlan): string => {
 
 /**
  * Preview the week or publish it once, skipping weeks with existing bot-created sessions.
+ * @param options Settings for this run.
+ * @param options.dryRun Print the plan without writing to Notion or Slack.
  */
 export const main = async ({ dryRun }: RunOptions): Promise<void> => {
     const now = new Date();

@@ -64,6 +64,7 @@ interface NotionRetryOptions {
 
 /**
  * Wait for the retry delay without blocking the event loop.
+ * @param delayMs Milliseconds to wait before the next attempt.
  */
 const sleep = async (delayMs: number): Promise<void> => new Promise((resolve) => {
     setTimeout(resolve, delayMs);
@@ -71,11 +72,13 @@ const sleep = async (delayMs: number): Promise<void> => new Promise((resolve) =>
 
 /**
  * Double the delay after each failed attempt, starting with attempt one.
+ * @param attempt Number of the attempt that just failed.
  */
 const getNotionRetryDelayMs = (attempt: number): number => NOTION_QUERY_RETRY_DELAY_MS * (2 ** (attempt - 1));
 
 /**
  * Treat non-object exceptions as failures without an HTTP status or network code.
+ * @param error Value thrown by the Notion client or its network transport.
  */
 const getNotionErrorDetails = (error: unknown): ErrorWithDetails => {
     if (!error || typeof error !== 'object') {
@@ -87,6 +90,7 @@ const getNotionErrorDetails = (error: unknown): ErrorWithDetails => {
 
 /**
  * Prefer a network code or HTTP status over the full message in retry logs.
+ * @param error Failure to summarize in the retry warning.
  */
 const getNotionErrorSummary = (error: unknown): string => {
     const errorDetails = getNotionErrorDetails(error);
@@ -110,6 +114,7 @@ const getNotionErrorSummary = (error: unknown): string => {
 
 /**
  * Identify transient network failures, rate limits and server errors.
+ * @param error Failure that interrupted the current Notion request.
  */
 export const isRetryableNotionError = (error: unknown): boolean => {
     const errorDetails = getNotionErrorDetails(error);
@@ -125,6 +130,9 @@ export const isRetryableNotionError = (error: unknown): boolean => {
 
 /**
  * Retry a repeatable Notion operation and propagate the last failure when attempts run out.
+ * @param operation Request that can safely run again after a partial failure.
+ * @param label Operation name to include in retry warnings.
+ * @param options Overrides for the attempt limit, backoff and wait function.
  */
 export const withNotionRetry = async <T>(
     operation: () => Promise<T>,
@@ -161,6 +169,8 @@ export const withNotionRetry = async <T>(
 
 /**
  * Collect all pages, restarting the query if pagination fails with a transient error.
+ * @param parameters Notion database ID and query options for the first page.
+ * @param label Query name to include in retry warnings.
  */
 const queryDatabase = async (
     parameters: QueryDatabaseParameters,
@@ -189,7 +199,7 @@ const PairSessionsColumn = {
 
 /**
  * A missing Slack ID excludes a teammate from duty only.
- * @param page
+ * @param page Notion roster entry with the teammate's name and optional Slack ID.
  */
 export const parseTeamMember = (page: PageObjectResponse): TeamMember => {
     const nameProperty = page.properties[TeamMembersColumn.Name];
@@ -243,6 +253,7 @@ const VACATIONS_LOOKAHEAD_DAYS = 7;
  * Builds the filter for vacations that start before a week from `now`.
  * There is deliberately no lower bound: ongoing vacations must be returned too.
  * `getAvailableTeamMembers` counts the days they take from the current week.
+ * @param now Reference time for the seven-day lookahead.
  */
 export const buildVacationsFilter = (now: Date): QueryDatabaseParameters['filter'] => ({
     property: 'Date',
@@ -250,8 +261,8 @@ export const buildVacationsFilter = (now: Date): QueryDatabaseParameters['filter
 });
 
 /**
- * Maps a vacations database page to a vacation
- * @param page
+ * Read a vacation and its owner from Notion.
+ * @param page Vacation record with a date range and a team member relation.
  */
 export const parseVacation = (page: PageObjectResponse): Vacation => {
     const memberIdProperty = page.properties[VacationsColumn.TeamMembers];
@@ -276,8 +287,8 @@ export const parseVacation = (page: PageObjectResponse): Vacation => {
 };
 
 /**
- * Returns vacations for the next week
- * @param now
+ * Load past and ongoing vacations and those starting within the next seven days.
+ * @param now Reference time for the vacation query cutoff.
  */
 const getVacations = async (now: Date): Promise<Vacation[]> => {
     const blocks = await queryDatabase({
@@ -300,8 +311,8 @@ export interface PairSession {
 }
 
 /**
- * Maps a pair sessions database page to a pair session
- * @param page
+ * Read the participants and date of a pairing session.
+ * @param page Notion session record with a date and team member relations.
  */
 export const parsePairSession = (page: PageObjectResponse): PairSession => {
     const membersProperty = page.properties[PairSessionsColumn.TeamMembers];
@@ -319,8 +330,8 @@ export const parsePairSession = (page: PageObjectResponse): PairSession => {
 };
 
 /**
- * Returns all previous sessions until `now`
- * @param now
+ * Load pairing history from Notion.
+ * @param now Exclusive upper bound on the session date.
  */
 const getPreviousPairSessions = async (now: Date): Promise<PairSession[]> => {
     const blocks = await queryDatabase({
@@ -339,8 +350,8 @@ const getPreviousPairSessions = async (now: Date): Promise<PairSession[]> => {
 };
 
 /**
- * Adds a pair session
- * @param pair
+ * Create a planned session in Notion for today.
+ * @param pair Teammates whose roster pages the session links to.
  */
 const addPairSession = async (pair: Pair<TeamMember>): Promise<CreatePageResponse> => {
     const today = new Date();
@@ -374,8 +385,8 @@ const addPairSession = async (pair: Pair<TeamMember>): Promise<CreatePageRespons
 };
 
 /**
- * Adds pair sessions
- * @param pairs
+ * Create the planned sessions in parallel.
+ * @param pairs Weekly assignments, one per new Notion session.
  */
 export const addPairSessions = async (pairs: Pair<TeamMember>[]): Promise<void> => {
     const promises = pairs.map((pair) => addPairSession(pair));
@@ -386,7 +397,7 @@ export const addPairSessions = async (pairs: Pair<TeamMember>[]): Promise<void> 
  * Builds the filter for pair sessions created since the start of the current week (Monday).
  * It filters by creation time, not by the `Date` property: teammates move `Date` to the day
  * the session actually took place, so a late session from last week can be dated this week.
- * @param now
+ * @param now Date whose local Monday marks the start of the search.
  */
 export const buildCurrentWeekSessionsFilter = (now: Date): QueryDatabaseParameters['filter'] => ({
     timestamp: 'created_time',
@@ -394,9 +405,9 @@ export const buildCurrentWeekSessionsFilter = (now: Date): QueryDatabaseParamete
 });
 
 /**
- * Returns the ids of the pages created by the given user
- * @param pages
- * @param userId
+ * Return the IDs of pages created by a particular Notion user.
+ * @param pages Candidate pages with their creator IDs.
+ * @param userId Notion user or integration ID to match.
  */
 export const getIdsCreatedBy = (pages: Pick<PageObjectResponse, 'id' | 'created_by'>[], userId: string): string[] => {
     return pages
@@ -407,7 +418,7 @@ export const getIdsCreatedBy = (pages: Pick<PageObjectResponse, 'id' | 'created_
 /**
  * Returns the ids of the pair sessions this integration has already created this week.
  * Sessions added by hand are not included.
- * @param now
+ * @param now Date in the week to check for an earlier run.
  */
 export const getSessionIdsGeneratedThisWeek = async (now: Date): Promise<string[]> => {
     const [bot, blocks] = await Promise.all([
@@ -444,8 +455,8 @@ const SESSION_WEIGHT_SCALE = 1000;
  * Returns how much a session held on `date` counts as a repeat at `now`.
  * Recent sessions weigh more than old ones, so the search prefers the pairs that have not met for longest
  * instead of evening out the totals of the whole history.
- * @param date Notion date value of the session
- * @param now
+ * @param date ISO date of the session from Notion.
+ * @param now Reference date for calculating the age of the session.
  */
 export const getSessionWeight = (date: string, now: Date): number => {
     const ageWeeks = Math.max(0, differenceInCalendarDays(now, parseISO(date))) / 7;
@@ -453,16 +464,16 @@ export const getSessionWeight = (date: string, now: Date): number => {
 };
 
 /**
- * Creates a unique key for a pair of members
- * @param members
+ * Build a pair key independent of participant order.
+ * @param members Participants identified by their Notion roster IDs.
  */
 function createPairKey(members: BaseTeamMember[]): string {
     return members.map((m) => m.id).sort().join(':');
 }
 
 /**
- * Creates a map with the total weight of the previous sessions of each pair
- * @param previousSessions
+ * Sum the history weights for each pair.
+ * @param previousSessions Past sessions weighted by age.
  */
 function createPairWeightsMap(previousSessions: WeightedPairSession[]): Map<string, number> {
     const weights = new Map<string, number>();
@@ -474,8 +485,8 @@ function createPairWeightsMap(previousSessions: WeightedPairSession[]): Map<stri
 }
 
 /**
- * Creates a map with the total weight of the previous sessions each member took part in
- * @param previousSessions
+ * Sum each teammate's history weights to break ties when someone has to sit out.
+ * @param previousSessions Past sessions weighted by age.
  */
 function createMemberWeightsMap(previousSessions: WeightedPairSession[]): Map<string, number> {
     const weights = new Map<string, number>();
@@ -511,9 +522,9 @@ interface PairingContext<T extends BaseTeamMember> {
  * On equal scores, the one whose sit-out member has the larger total weight of previous sessions wins,
  * then the one with the smaller id.
  * On ties this spreads the sit-outs instead of leaving out the first member every week.
- * @param a
- * @param b
- * @param memberWeightsMap
+ * @param a Candidate pairing to evaluate.
+ * @param b Best pairing found so far.
+ * @param memberWeightsMap Total past session weight by teammate ID.
  */
 function isBetterPairing<T extends BaseTeamMember>(
     a: PairingResult<T>,
@@ -543,8 +554,8 @@ function isBetterPairing<T extends BaseTeamMember>(
  *
  * The best pairing of a set of members does not depend on how the other members were paired,
  * so results are cached per set of remaining members.
- * @param members
- * @param context
+ * @param members Teammates still available in this branch of the search.
+ * @param context History weights and cached pairings shared across recursive calls.
  */
 function findOptimalPairs<T extends BaseTeamMember>(
     members: T[],
@@ -590,9 +601,9 @@ function findOptimalPairs<T extends BaseTeamMember>(
 }
 
 /**
- * Generates pair programming sessions based on the previous sessions and available team members
- * @param availableTeamMembers
- * @param previousSessions
+ * Choose weekly pairs that minimize the total repeat score.
+ * @param availableTeamMembers Teammates eligible for pairing this week.
+ * @param previousSessions Past sessions weighted by age, excluding any sessions ignored for a rerun.
  */
 export const generatePairProgrammingSessions = <T extends BaseTeamMember>(
     availableTeamMembers: T[],
@@ -609,8 +620,8 @@ const WORKING_DAYS_IN_WEEK = 5;
 const MIN_VACATION_DAYS_TO_SKIP_WEEK = 3;
 
 /**
- * Returns the working days, Monday to Friday, of the week of `now` as `yyyy-MM-dd` in the local time zone
- * @param now
+ * Return the local dates from Monday through Friday as `yyyy-MM-dd`.
+ * @param now Date in the week to enumerate.
  */
 const getWorkingDays = (now: Date): string[] => {
     const monday = startOfWeek(now, { weekStartsOn: 1 });
@@ -621,8 +632,8 @@ const getWorkingDays = (now: Date): string[] => {
  * Whether the vacation covers the calendar day. Both ends are inclusive.
  * Only the date part of a Notion date value counts, so a vacation entered with a time
  * covers its first and last day in full.
- * @param vacation
- * @param day `yyyy-MM-dd`
+ * @param vacation Time off with an inclusive start and an optional end date.
+ * @param day Local calendar date to check in `yyyy-MM-dd` format.
  */
 const coversDay = (vacation: Vacation, day: string): boolean => {
     const start = vacation.start.slice(0, 10);
@@ -634,9 +645,9 @@ const coversDay = (vacation: Vacation, day: string): boolean => {
  * Returns team members who get a pair in the week of `now`:
  * those on vacation for fewer than `MIN_VACATION_DAYS_TO_SKIP_WEEK` of its working days.
  * The whole week counts, whichever day the run happens on, and the days of several vacations add up.
- * @param teamMembers
- * @param vacations
- * @param now
+ * @param teamMembers Roster to check for pairing eligibility.
+ * @param vacations Time off linked to teammates by their Notion IDs.
+ * @param now Date in the workweek to check.
  */
 export const getAvailableTeamMembers = <T extends BaseTeamMember>(
     teamMembers: T[],
@@ -657,6 +668,9 @@ const FIRST_DUTY_MONDAY = '2026-12-14';
 
 /**
  * Select the next teammate with a Slack ID who can cover every weekday, or null if none can.
+ * @param teamMembers Enabled roster entries used to reconstruct the rotation.
+ * @param vacations Time off covering past and current turns in the rotation.
+ * @param now Date in the final week of the rotation to replay.
  */
 const getDuty = (teamMembers: TeamMember[], vacations: Vacation[], now: Date): TeamMember | null => {
     const roster = teamMembers.filter((member) => member.slackId).sort((a, b) => a.id.localeCompare(b.id));
@@ -696,9 +710,8 @@ interface PairingPlanInput {
 }
 
 /**
- * Builds the plan for the week: the pairs, who is left without a pair
- * and who gets no pair because of a vacation
- * @param input
+ * Compute this week's pairs, absences, unpaired teammates and duty assignment.
+ * @param input Roster, vacations, session history, excluded session IDs and reference date.
  */
 export const buildPairingPlan = (input: PairingPlanInput): PairingPlan => {
     const {
@@ -726,9 +739,9 @@ export const buildPairingPlan = (input: PairingPlanInput): PairingPlan => {
 };
 
 /**
- * Returns the pairing plan for the current week
- * @param now
- * @param ignoredSessionIds sessions to leave out of the history
+ * Load the Notion records needed to plan the week.
+ * @param now Date that determines the workweek and the cutoff for session history.
+ * @param ignoredSessionIds Notion session IDs to exclude when previewing an existing plan.
  */
 export const getPairingPlan = async (now: Date, ignoredSessionIds: string[]): Promise<PairingPlan> => {
     const teamMembers = await getTeamMembers();
