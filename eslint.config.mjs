@@ -46,6 +46,9 @@ export default tseslint.config(
     },
     {
         files: ['index.ts', 'src/**/*.ts'],
+        settings: {
+            jsdoc: { tagNamePreference: { returns: 'return' } },
+        },
         rules: {
             'jsdoc/require-jsdoc': ['error', {
                 contexts: [
@@ -61,6 +64,8 @@ export default tseslint.config(
             'jsdoc/require-description': ['error', { contexts: ['any'] }],
             'jsdoc/require-param': ['error', { enableFixer: false }],
             'jsdoc/require-param-description': 'error',
+            'jsdoc/require-returns': ['error', { enableFixer: false, forceReturnsWithAsync: true }],
+            'jsdoc/require-returns-description': 'error',
         },
     },
     {

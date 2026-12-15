@@ -199,7 +199,8 @@ Operational caution:
 - ESLint uses the flat config in [eslint.config.mjs](eslint.config.mjs): the recommended `typescript-eslint` rules plus `@stylistic` formatting rules.
 - Use `//` for single-line comments. Put the opening and closing delimiters of block comments on separate lines.
 - In `src/` and the CLI entrypoint, write a JSDoc description for interfaces, type aliases, enums, classes, methods, named module functions and exported constants.
-- Describe each function parameter with `@param`, including destructured properties such as `options.dryRun`. Keep types in TypeScript. Run `yarn lint` to check the documentation.
+- Describe each function parameter with `@param`, including destructured properties such as `options.dryRun`.
+- Use `@return` to describe the result or when a `Promise<void>` resolves. Omit it for synchronous `void` functions. Keep types in TypeScript. Run `yarn lint` to check the documentation.
 - The current lint rules require explicit function return types and 4-space indentation.
 
 ### Build behavior

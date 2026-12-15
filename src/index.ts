@@ -24,6 +24,7 @@ const log = (message: string): void => {
 /**
  * Format the weekly plan for the run log.
  * @param plan Pairings, absences and duty assignment for the selected week.
+ * @return A multiline summary with numbered pairs and the duty status.
  */
 export const describePlan = (plan: PairingPlan): string => {
     const names = (members: { name: string }[]): string => members.map((member) => member.name).join(', ');
@@ -54,6 +55,7 @@ export const describePlan = (plan: PairingPlan): string => {
  * Preview the week or publish it once, skipping weeks with existing bot-created sessions.
  * @param options Settings for this run.
  * @param options.dryRun Print the plan without writing to Notion or Slack.
+ * @return A promise that resolves when the run completes or skips an already planned week.
  */
 export const main = async ({ dryRun }: RunOptions): Promise<void> => {
     const now = new Date();

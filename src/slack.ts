@@ -10,6 +10,7 @@ const web = new WebClient(process.env.SLACK_TOKEN);
 /**
  * Make the selected developer the sole member of the duty group and verify Slack's response.
  * @param userId Slack member ID of the developer on duty.
+ * @return A promise that resolves once Slack confirms the exact group membership.
  */
 export const updateDutyGroup = async (userId: string): Promise<void> => {
     const { usergroup } = await web.usergroups.users.update({ usergroup: DUTY_GROUP_ID, users: userId });
@@ -21,6 +22,7 @@ export const updateDutyGroup = async (userId: string): Promise<void> => {
 /**
  * Mention the assigned developer or explain why the group stayed unchanged.
  * @param duty Developer to mention, or null if nobody can cover the week.
+ * @return A Slack mention with the duty label or a notice that the group is unchanged.
  */
 const dutyText = (duty: TeamMember | null): string => (duty
     ? `On duty this week: <@${duty.slackId}>`
@@ -29,6 +31,7 @@ const dutyText = (duty: TeamMember | null): string => (duty
 /**
  * List the available teammates who sit out this week.
  * @param unpaired Teammates left over after pairing, excluding those on vacation.
+ * @return The no-pair label followed by the teammates' names.
  */
 const buildUnpairedText = (unpaired: TeamMember[]): string => {
     return `No pair this week: ${unpaired.map((member) => member.name).join(', ')}`;
@@ -39,6 +42,7 @@ const buildUnpairedText = (unpaired: TeamMember[]): string => {
  * @param pairs Session partners in display order.
  * @param unpaired Available teammates without a partner.
  * @param duty Developer to mention, or null if nobody can cover the week.
+ * @return Slack blocks listing the pairs, anyone sitting out, duty status and the team mention.
  */
 export const buildRichMessage = (
     pairs: Pair<TeamMember>[],
@@ -99,6 +103,7 @@ export const buildRichMessage = (
  * @param pairs Session partners in display order.
  * @param unpaired Available teammates without a partner.
  * @param duty Developer to mention, or null if nobody can cover the week.
+ * @return The weekly announcement as newline-separated text for Slack notifications.
  */
 export const buildSimpleMessage = (
     pairs: Pair<TeamMember>[],
@@ -123,6 +128,7 @@ export const buildSimpleMessage = (
  * @param plan.pairs Session partners in display order.
  * @param plan.unpaired Available teammates without a partner.
  * @param plan.duty Developer to mention, or null if nobody can cover the week.
+ * @return A promise that resolves when Slack accepts the announcement.
  */
 export const publishToSlack = async ({ pairs, unpaired, duty }: PairingPlan): Promise<void> => {
     const richMessage = buildRichMessage(pairs, unpaired, duty);

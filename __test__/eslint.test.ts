@@ -38,16 +38,19 @@ it('requires both a parameter tag and a description in source files', () => {
     const messages = lint('src/example.ts', [
         '/**',
         ' * Format a Slack mention.',
+        ' * @return A Slack mention.',
         ' */',
         'export const missing = (userId: string): string => userId;',
         '/**',
         ' * Format a Slack mention.',
         ' * @param userId',
+        ' * @return A Slack mention.',
         ' */',
         'export const empty = (userId: string): string => userId;',
         '/**',
         ' * Format a Slack mention.',
         ' * @param userId Slack member ID of the developer on duty.',
+        ' * @return A Slack mention.',
         ' */',
         'export const documented = (userId: string): string => userId;',
         '',
@@ -56,5 +59,45 @@ it('requires both a parameter tag and a description in source files', () => {
     expect(messages.map(({ ruleId }) => ruleId)).toEqual([
         'jsdoc/require-param',
         'jsdoc/require-param-description',
+    ]);
+});
+
+it('requires a nonempty @return for values and promises, including Promise<void>', () => {
+    const messages = lint('src/example.ts', [
+        '/**',
+        ' * Get the retry limit.',
+        ' */',
+        'export const missing = (): number => 4;',
+        '/**',
+        ' * Get the retry limit.',
+        ' * @return',
+        ' */',
+        'export const empty = (): number => 4;',
+        '/**',
+        ' * Get the retry limit.',
+        ' * @returns Maximum number of attempts.',
+        ' */',
+        'export const plural = (): number => 4;',
+        '/**',
+        ' * Get the retry limit.',
+        ' * @return Maximum number of attempts.',
+        ' */',
+        'export const documented = (): number => 4;',
+        '/**',
+        ' * Finish the run.',
+        ' */',
+        'export const finish = async (): Promise<void> => {};',
+        '/**',
+        ' * Finish the run.',
+        ' */',
+        'export const finishSync = (): void => {};',
+        '',
+    ]);
+
+    expect(messages.map(({ line, ruleId }) => [line, ruleId])).toEqual([
+        [1, 'jsdoc/require-returns'],
+        [7, 'jsdoc/require-returns-description'],
+        [10, 'jsdoc/require-returns'],
+        [20, 'jsdoc/require-returns'],
     ]);
 });
