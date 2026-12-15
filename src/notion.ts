@@ -14,10 +14,9 @@ import {
     startOfWeek,
 } from 'date-fns';
 
-import { DutyConfig, getDutyConfig, PAIR_SESSIONS_TABLE_ID, TEAM_MEMBERS_TABLE_ID, VACATIONS_TABLE_ID } from './config';
+import { PAIR_SESSIONS_TABLE_ID, TEAM_MEMBERS_TABLE_ID, VACATIONS_TABLE_ID } from './config';
 import {
     BaseTeamMember,
-    DutyAssignment,
     Pair,
     PairingPlan,
     TeamMember,
@@ -146,7 +145,7 @@ const queryDatabase = async (
 
 const TeamMembersColumn = {
     Name: 'Name',
-    Slack: 'Slack',
+    SlackId: 'Slack ID',
     Enabled: 'Enabled',
 };
 
@@ -162,25 +161,25 @@ const PairSessionsColumn = {
 };
 
 /**
- * Maps a team members database page to a team member; blank fields become 'Unknown'
+ * A missing Slack ID excludes a teammate from duty only.
  * @param page
  */
 export const parseTeamMember = (page: PageObjectResponse): TeamMember => {
     const nameProperty = page.properties[TeamMembersColumn.Name];
-    const slackProperty = page.properties[TeamMembersColumn.Slack];
+    const slackProperty = page.properties[TeamMembersColumn.SlackId];
 
     const name = nameProperty?.type === 'title' && nameProperty.title.length > 0
         ? nameProperty.title[0].plain_text
         : 'Unknown';
-    const slack = slackProperty?.type === 'rich_text' && slackProperty.rich_text.length > 0
-        ? slackProperty.rich_text[0].plain_text
-        : 'Unknown';
+    const slackId = slackProperty?.type === 'rich_text'
+        ? slackProperty.rich_text.map((part) => part.plain_text).join('').trim()
+        : '';
+    // Slack accepts comma-separated lists, but each row must identify one person.
+    if (slackId && !/^[UW][A-Z0-9]+$/.test(slackId)) {
+        throw new Error(`Invalid Slack ID for ${name} in Notion`);
+    }
 
-    return {
-        id: page.id,
-        name,
-        slack,
-    };
+    return { id: page.id, name, slackId };
 };
 
 /**
@@ -611,22 +610,19 @@ export const getAvailableTeamMembers = <T extends BaseTeamMember>(
     });
 };
 
-// Replay the rotation against the vacation history already loaded for pairing.
-// Advance past the actual substitute so they don't inherit the next turn as well.
-const getDuty = (
-    config: DutyConfig,
-    teamMembers: TeamMember[],
-    vacations: Vacation[],
-    now: Date,
-): DutyAssignment | null | undefined => {
-    const { groupId, members, firstMonday } = config;
-    const roster = Object.keys(members)
-        .map((handle) => teamMembers.find((member) => member.slack === handle))
-        .filter((member) => member !== undefined);
+// A fixed Monday and stable Notion page IDs make reruns independent of query order.
+const FIRST_DUTY_MONDAY = '2026-12-14';
 
+const getDuty = (teamMembers: TeamMember[], vacations: Vacation[], now: Date): TeamMember | null => {
+    const roster = teamMembers.filter((member) => member.slackId).sort((a, b) => a.id.localeCompare(b.id));
+    if (new Set(roster.map((member) => member.slackId)).size !== roster.length) {
+        throw new Error('Duplicate Slack ID in the enabled Notion team members');
+    }
+
+    // Replay past weeks so the next turn follows the person who covered a vacation.
     let next = 0;
-    let duty: DutyAssignment | null | undefined;
-    for (let monday = parseISO(firstMonday); monday <= now; monday = addWeeks(monday, 1)) {
+    let duty: TeamMember | null = null;
+    for (let monday = parseISO(FIRST_DUTY_MONDAY); monday <= now; monday = addWeeks(monday, 1)) {
         const days = getWorkingDays(monday);
         duty = null;
         for (let i = 0; i < roster.length; i += 1) {
@@ -634,7 +630,7 @@ const getDuty = (
             next = (next + 1) % roster.length;
             const away = vacations.some((v) => v.memberId === member.id && days.some((day) => coversDay(v, day)));
             if (!away) {
-                duty = { groupId, userId: members[member.slack], name: member.name };
+                duty = member;
                 break;
             }
         }
@@ -643,7 +639,6 @@ const getDuty = (
 };
 
 interface PairingPlanInput {
-    dutyConfig?: DutyConfig;
     teamMembers: TeamMember[];
     vacations: Vacation[];
     previousPairSessions: PairSession[];
@@ -675,7 +670,7 @@ export const buildPairingPlan = (input: PairingPlanInput): PairingPlan => {
     const pairedIds = new Set(pairs.flat().map((member) => member.id));
 
     return {
-        duty: input.dutyConfig && getDuty(input.dutyConfig, teamMembers, vacations, now),
+        duty: getDuty(teamMembers, vacations, now),
         pairs,
         unpaired: available.filter((member) => !pairedIds.has(member.id)),
         onVacation: teamMembers.filter((member) => !availableIds.has(member.id)),
@@ -693,7 +688,6 @@ export const getPairingPlan = async (now: Date, ignoredSessionIds: string[]): Pr
     const previousPairSessions = await getPreviousPairSessions(now);
 
     return buildPairingPlan({
-        dutyConfig: getDutyConfig(),
         teamMembers,
         vacations,
         previousPairSessions,

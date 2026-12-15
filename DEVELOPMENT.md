@@ -9,7 +9,7 @@ Required tools:
 - Node.js `24.x` to match CI and GitHub Actions workflows
 - Yarn Classic `1.x` (`1.22.5` is installed in this workspace)
 - A Notion integration token with access to the configured databases
-- A Slack token that can post to the configured channel
+- A Slack token that can post to the configured channel and update the duty group
 
 Version notes:
 
@@ -56,33 +56,26 @@ Notes:
 - `SLACK_TOKEN` is used by the Slack Web API client in [src/slack.ts](src/slack.ts).
 - Database IDs and the Slack channel ID are hard-coded in [src/config.ts](src/config.ts). If you need to point the script at a different workspace or channel, update that file deliberately.
 
-#### Optional weekly duty rotation
+#### Weekly duty rotation
 
-Leave `SLACK_DUTY` empty to run pairing alone. To preview rotation, put a single
-line like this in your local `.env` and run `yarn start --dry-run`.
+In the Notion team table, enable each participant and paste their Slack member ID
+into the `Slack ID` text column. Use **Copy member ID** in their Slack profile.
+An empty ID keeps the teammate in pairing only. Duplicate or malformed IDs stop
+the run before it writes anything.
 
-```dotenv
-SLACK_DUTY='{"groupId":"S0123456789","firstMonday":"2026-12-21","members":{"alice":"U0123456789","bob":"U9876543210"}}'
-```
+Each Monday the bot chooses the next enabled teammate available for all five
+weekdays. The rotation follows Notion page IDs starting the week of December 14,
+2026, so sorting the table or renaming someone has no effect. The bot replays
+the current roster and vacation history from that week. Changes to the roster
+or previous vacations can shift the schedule.
 
-Use the ID of a dedicated Slack user group. **Each update replaces its entire
-membership.** The keys in `members` must match the `Slack` column in Notion.
-List them in rotation order and use Slack member IDs as values. This avoids a
-Slack directory lookup. Only enabled teammates in the mapping participate.
-
-The first turn starts on `firstMonday` in the team's time zone. A single weekday
-off rules out duty for that week. The next turn follows whoever covered it.
-The bot reconstructs turns from the current roster and vacation history, so
-editing either can shift the schedule. To restart the rotation, set a new
-first Monday and put the next person first.
-
-For scheduled runs, grant the bot `usergroups:write` and confirm that workspace
-members can edit user groups. See [Slack's requirements](https://docs.slack.dev/reference/methods/usergroups.users.update/).
-Set the `SLACK_DUTY` Actions secret to the raw JSON without the outer single quotes.
-The next eligible run updates the group before creating pair sessions. A failed
-update stops the run so it can be retried. If nobody can cover the week, the
-bot leaves the previous membership in place and reports the gap in the run log
-and any pair announcement.
+The bot replaces the entire membership of `DUTY_GROUP_ID` in [src/config.ts](src/config.ts)
+before creating pair sessions. Grant the bot `usergroups:write` and confirm that
+workspace members can edit user groups before enabling live runs.
+See [Slack's requirements](https://docs.slack.dev/reference/methods/usergroups.users.update/).
+A failed update stops the run so it can be retried. If nobody can cover the
+week, the group stays unchanged and the bot reports the gap in the run log and
+any pair announcement.
 
 ### 3. Run the project locally
 
@@ -93,7 +86,7 @@ yarn start --dry-run
 ```
 
 A dry run reads Notion, prints the pairs, who is left without a pair, and who is
-skipped because of a vacation, and the optional duty assignment. It leaves Notion and Slack unchanged and
+skipped because of a vacation, and the duty assignment. It leaves Notion and Slack unchanged and
 needs only `NOTION_API_KEY`.
 
 If the pairs for the current week are already generated, a dry run leaves this
@@ -250,7 +243,7 @@ Check that:
 
 - `.env` exists in the repository root
 - `NOTION_API_KEY` is valid and has access to the configured Notion databases
-- `SLACK_TOKEN` can post to the Slack channel configured in [src/config.ts](src/config.ts)
+- `SLACK_TOKEN` can post to the channel and update the duty group configured in [src/config.ts](src/config.ts)
 
 ### `yarn start` writes to the wrong workspace or channel
 

@@ -367,19 +367,28 @@ describe('Notion page parsing', () => {
     it('parses a team member', () => {
         const page = createPage({
             Name: { type: 'title', title: [text('Alice')] },
-            Slack: { type: 'rich_text', rich_text: [text('U123')] },
+            Slack: { type: 'rich_text', rich_text: [text('alice')] },
+            'Slack ID': { type: 'rich_text', rich_text: [text(' U1'), text('23 ')] },
         });
 
-        expect(parseTeamMember(page)).toEqual({ id: 'page-1', name: 'Alice', slack: 'U123' });
+        expect(parseTeamMember(page)).toEqual({ id: 'page-1', name: 'Alice', slackId: 'U123' });
     });
 
-    it('falls back to Unknown for blank team member fields', () => {
+    it('keeps members with a missing Slack ID available for pairing', () => {
         const page = createPage({
             Name: { type: 'title', title: [] },
             Slack: { type: 'rich_text', rich_text: [] },
         });
 
-        expect(parseTeamMember(page)).toEqual({ id: 'page-1', name: 'Unknown', slack: 'Unknown' });
+        expect(parseTeamMember(page)).toEqual({ id: 'page-1', name: 'Unknown', slackId: '' });
+    });
+
+    it('rejects a list of users in a single Slack ID field', () => {
+        const page = createPage({
+            Name: { type: 'title', title: [text('Alice')] },
+            'Slack ID': { type: 'rich_text', rich_text: [text('UALICE,UBOB')] },
+        });
+        expect(() => parseTeamMember(page)).toThrow('Invalid Slack ID for Alice');
     });
 
     it('parses a vacation range', () => {
@@ -473,7 +482,7 @@ describe('getSessionWeight', () => {
 
 describe('buildPairingPlan', () => {
     const now = new Date(2026, 10, 9, 7, 5);
-    const members = ['a', 'b', 'c', 'd', 'e'].map((id) => ({ id, name: id.toUpperCase(), slack: '' }));
+    const members = ['a', 'b', 'c', 'd', 'e'].map((id) => ({ id, name: id.toUpperCase(), slackId: '' }));
     const [a, b, c, d, e] = members;
 
     const getPairKeys = (pairs: { id: string }[][]): string[] => pairs

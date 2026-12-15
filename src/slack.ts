@@ -1,21 +1,21 @@
 import { Block, WebClient } from '@slack/web-api';
 
-import { DutyAssignment, Pair, PairingPlan, TeamMember } from './types';
-import { SLACK_CHANNEL } from './config';
+import { Pair, PairingPlan, TeamMember } from './types';
+import { DUTY_GROUP_ID, SLACK_CHANNEL } from './config';
 
 import 'dotenv/config';
 
 const web = new WebClient(process.env.SLACK_TOKEN);
 
-export const updateDutyGroup = async ({ groupId, userId }: DutyAssignment): Promise<void> => {
-    const { usergroup } = await web.usergroups.users.update({ usergroup: groupId, users: userId });
-    if (usergroup?.id !== groupId || usergroup.users?.length !== 1 || usergroup.users[0] !== userId) {
+export const updateDutyGroup = async (userId: string): Promise<void> => {
+    const { usergroup } = await web.usergroups.users.update({ usergroup: DUTY_GROUP_ID, users: userId });
+    if (usergroup?.id !== DUTY_GROUP_ID || usergroup.users?.length !== 1 || usergroup.users[0] !== userId) {
         throw new Error('Slack did not confirm the expected duty group membership.');
     }
 };
 
-const dutyText = (duty: DutyAssignment | null): string => (duty
-    ? `On duty this week: <@${duty.userId}>`
+const dutyText = (duty: TeamMember | null): string => (duty
+    ? `On duty this week: <@${duty.slackId}>`
     : 'On duty this week: nobody available. The Slack group is unchanged.');
 
 /**
@@ -32,7 +32,7 @@ const buildUnpairedText = (unpaired: TeamMember[]): string => {
 export const buildRichMessage = (
     pairs: Pair<TeamMember>[],
     unpaired: TeamMember[],
-    duty?: DutyAssignment | null,
+    duty: TeamMember | null,
 ): Block[] => {
     let blocks = [
         {
@@ -66,9 +66,7 @@ export const buildRichMessage = (
         });
     }
 
-    if (duty !== undefined) {
-        blocks.push({ type: 'section', text: { type: 'mrkdwn', text: dutyText(duty) } });
-    }
+    blocks.push({ type: 'section', text: { type: 'mrkdwn', text: dutyText(duty) } });
 
     blocks = blocks.concat([
         {
@@ -91,7 +89,7 @@ export const buildRichMessage = (
 export const buildSimpleMessage = (
     pairs: Pair<TeamMember>[],
     unpaired: TeamMember[],
-    duty?: DutyAssignment | null,
+    duty: TeamMember | null,
 ): string => {
     const result = ['Current week pairs:'];
     pairs.forEach((pair, idx) => {
@@ -101,10 +99,7 @@ export const buildSimpleMessage = (
     if (unpaired.length > 0) {
         result.push(buildUnpairedText(unpaired));
     }
-    if (duty !== undefined) {
-        result.push(dutyText(duty));
-    }
-    result.push('cc @extensions');
+    result.push(dutyText(duty), 'cc @extensions');
     return result.join('\n');
 };
 

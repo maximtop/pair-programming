@@ -14,9 +14,11 @@ jest.mock('../src/slack', () => ({
     updateDutyGroup: jest.fn(),
 }));
 
-const member = (name: string): TeamMember => ({ id: name.toLowerCase(), name, slack: '' });
+const member = (name: string): TeamMember => ({ id: name.toLowerCase(), name, slackId: `U${name.toUpperCase()}` });
 
+const duty = member('Alice');
 const plan: PairingPlan = {
+    duty,
     pairs: [[member('Max'), member('Bob')]],
     unpaired: [member('Alice')],
     onVacation: [member('John'), member('Kate')],
@@ -25,11 +27,12 @@ const plan: PairingPlan = {
 describe('describePlan', () => {
     it('lists the pairs, the unpaired member and the members on vacation', () => {
         expect(describePlan(plan))
-            .toBe('Pairs:\n1. Max & Bob\nNo pair this week: Alice\nOn vacation: John, Kate');
+            .toBe('Pairs:\n1. Max & Bob\nNo pair this week: Alice\nOn vacation: John, Kate\nOn duty: Alice');
     });
 
     it('says when there are no pairs', () => {
-        expect(describePlan({ pairs: [], unpaired: [], onVacation: [] })).toBe('Pairs:\n(none)');
+        expect(describePlan({ pairs: [], unpaired: [], onVacation: [], duty: null }))
+            .toContain('Pairs:\n(none)');
     });
 });
 
@@ -48,7 +51,6 @@ describe('main', () => {
     });
 
     const generatedIds = ['s1', 's2', 's3'];
-    const duty = { groupId: 'SGROUP', userId: 'UALICE', name: 'Alice' };
 
     const getLog = (): string => logSpy.mock.calls.map(([message]) => message).join('\n');
 
@@ -59,19 +61,10 @@ describe('main', () => {
         expect(logSpy).toHaveBeenCalledWith(describePlan(plan));
         expect(addPairSessions).toHaveBeenCalledWith(plan.pairs);
         expect(publishToSlack).toHaveBeenCalledWith(plan);
-        expect(updateDutyGroup).not.toHaveBeenCalled();
-    });
-
-    it('prints the plan and writes nothing on a dry run', async () => {
-        await main({ dryRun: true });
-
-        expect(logSpy).toHaveBeenCalledWith(describePlan(plan));
-        expect(addPairSessions).not.toHaveBeenCalled();
-        expect(publishToSlack).not.toHaveBeenCalled();
+        expect(updateDutyGroup).toHaveBeenCalledWith(duty.slackId);
     });
 
     it('previews duty without touching Slack or Notion', async () => {
-        jest.mocked(getPairingPlan).mockResolvedValue({ ...plan, duty });
         await main({ dryRun: true });
 
         expect(getLog()).toContain('On duty: Alice');
@@ -81,22 +74,21 @@ describe('main', () => {
     });
 
     it('leaves the run retryable after an update failure and announces only the confirmed assignment', async () => {
-        jest.mocked(getPairingPlan).mockResolvedValue({ ...plan, duty });
         jest.mocked(updateDutyGroup).mockRejectedValueOnce(new Error('permission_denied'));
         await expect(main({ dryRun: false })).rejects.toThrow('permission_denied');
         expect(addPairSessions).not.toHaveBeenCalled();
         expect(publishToSlack).not.toHaveBeenCalled();
 
         await main({ dryRun: false });
-        expect(updateDutyGroup).toHaveBeenCalledWith(duty);
+        expect(updateDutyGroup).toHaveBeenCalledWith(duty.slackId);
         expect(addPairSessions).toHaveBeenCalledTimes(1);
-        expect(publishToSlack).toHaveBeenCalledWith({ ...plan, duty });
+        expect(publishToSlack).toHaveBeenCalledWith(plan);
     });
 
     it('updates duty even when the only available developer cannot form a pair', async () => {
         jest.mocked(getPairingPlan).mockResolvedValue({ ...plan, pairs: [], duty });
         await main({ dryRun: false });
-        expect(updateDutyGroup).toHaveBeenCalledWith(duty);
+        expect(updateDutyGroup).toHaveBeenCalledWith(duty.slackId);
         expect(addPairSessions).not.toHaveBeenCalled();
         expect(publishToSlack).not.toHaveBeenCalled();
     });
@@ -135,7 +127,7 @@ describe('main', () => {
     });
 
     it('writes and posts nothing when there are no pairs', async () => {
-        jest.mocked(getPairingPlan).mockResolvedValue({ pairs: [], unpaired: [member('Max')], onVacation: [] });
+        jest.mocked(getPairingPlan).mockResolvedValue({ pairs: [], unpaired: [], onVacation: [], duty: null });
 
         await main({ dryRun: false });
 

@@ -1,5 +1,6 @@
 import { WebClient } from '@slack/web-api';
 
+import { DUTY_GROUP_ID } from '../src/config';
 import { buildRichMessage, buildSimpleMessage, updateDutyGroup } from '../src/slack';
 import { Pair, TeamMember } from '../src/types';
 
@@ -8,76 +9,80 @@ jest.mock('@slack/web-api', () => ({
 }));
 
 describe('slack', () => {
-    const duty = { groupId: 'SGROUP', userId: 'UALICE', name: 'Alice' };
+    const duty = { id: 'alice', slackId: 'UALICE', name: 'Alice' };
     const client = jest.mocked(WebClient).mock.results[0].value as WebClient;
     const update = jest.mocked(client.usergroups.users.update);
 
     it('replaces the entire group with one member in a single call', async () => {
-        update.mockResolvedValueOnce({ ok: true, usergroup: { id: 'SGROUP', users: ['UALICE'] } });
-        await updateDutyGroup(duty);
-        expect(update).toHaveBeenCalledWith({ usergroup: 'SGROUP', users: 'UALICE' });
+        update.mockResolvedValueOnce({ ok: true, usergroup: { id: DUTY_GROUP_ID, users: ['UALICE'] } });
+        await updateDutyGroup(duty.slackId);
+        expect(update).toHaveBeenCalledWith({ usergroup: DUTY_GROUP_ID, users: 'UALICE' });
         expect(update).toHaveBeenCalledTimes(1);
     });
 
     it.each([
         undefined,
         { id: 'SOTHER', users: ['UALICE'] },
-        { id: 'SGROUP', users: ['UBOB'] },
-        { id: 'SGROUP', users: ['UALICE', 'UBOB'] },
+        { id: DUTY_GROUP_ID, users: ['UBOB'] },
+        { id: DUTY_GROUP_ID, users: ['UALICE', 'UBOB'] },
     ])('rejects an unconfirmed group update: %j', async (usergroup) => {
         update.mockResolvedValueOnce({ ok: true, usergroup });
-        await expect(updateDutyGroup(duty)).rejects.toThrow('Slack did not confirm');
+        await expect(updateDutyGroup(duty.slackId)).rejects.toThrow('Slack did not confirm');
     });
 
     describe('buildSimpleMessage', () => {
         it('builds a simple message', () => {
             const pairs: Pair<TeamMember>[] = [
-                [{ name: 'Max', id: '', slack: '' }, { name: 'Bob', id: '', slack: '' }],
-                [{ name: 'John', id: '', slack: '' }, { name: 'Alice', id: '', slack: '' }],
+                [{ name: 'Max', id: '', slackId: '' }, { name: 'Bob', id: '', slackId: '' }],
+                [{ name: 'John', id: '', slackId: '' }, { name: 'Alice', id: '', slackId: '' }],
             ];
-            expect(buildSimpleMessage(pairs, []))
-                .toBe('Current week pairs:\n1. Max & Bob\n2. John & Alice\ncc @extensions');
+            expect(buildSimpleMessage(pairs, [], duty))
+                .toBe('Current week pairs:\n1. Max & Bob\n2. John & Alice'
+                    + '\nOn duty this week: <@UALICE>\ncc @extensions');
         });
 
         it('names the member left without a pair', () => {
             const pairs: Pair<TeamMember>[] = [
-                [{ name: 'Max', id: '', slack: '' }, { name: 'Bob', id: '', slack: '' }],
+                [{ name: 'Max', id: '', slackId: '' }, { name: 'Bob', id: '', slackId: '' }],
             ];
-            const unpaired: TeamMember[] = [{ name: 'Alice', id: '', slack: '' }];
+            const unpaired: TeamMember[] = [{ name: 'Alice', id: '', slackId: '' }];
 
-            expect(buildSimpleMessage(pairs, unpaired))
-                .toBe('Current week pairs:\n1. Max & Bob\nNo pair this week: Alice\ncc @extensions');
+            expect(buildSimpleMessage(pairs, unpaired, duty))
+                .toBe('Current week pairs:\n1. Max & Bob\nNo pair this week: Alice'
+                    + '\nOn duty this week: <@UALICE>\ncc @extensions');
         });
     });
 
     describe('buildRichMessage', () => {
         const pairs: Pair<TeamMember>[] = [
-            [{ name: 'Max', id: '', slack: '' }, { name: 'Bob', id: '', slack: '' }],
+            [{ name: 'Max', id: '', slackId: '' }, { name: 'Bob', id: '', slackId: '' }],
         ];
 
         const getTexts = (blocks: unknown[]): string[] => (blocks as { text?: { text: string } }[])
             .flatMap((block) => (block.text ? [block.text.text] : []));
 
-        it('mentions the on-duty developer in both formats', () => {
-            expect(getTexts(buildRichMessage(pairs, [], duty))).toContain('On duty this week: <@UALICE>');
-            expect(buildSimpleMessage(pairs, [], duty)).toContain('On duty this week: <@UALICE>');
+        it('reports a gap in both formats when nobody is available', () => {
+            expect(getTexts(buildRichMessage(pairs, [], null)).join(' ')).toContain('nobody available');
+            expect(buildSimpleMessage(pairs, [], null)).toContain('nobody available');
         });
 
         it('lists the pairs', () => {
-            expect(getTexts(buildRichMessage(pairs, []))).toEqual([
+            expect(getTexts(buildRichMessage(pairs, [], duty))).toEqual([
                 '*Current week pairs:*',
                 '1. *Max* & *Bob*',
+                'On duty this week: <@UALICE>',
                 'cc @extensions',
             ]);
         });
 
         it('names the member left without a pair after the pairs', () => {
-            const unpaired: TeamMember[] = [{ name: 'Alice', id: '', slack: '' }];
+            const unpaired: TeamMember[] = [{ name: 'Alice', id: '', slackId: '' }];
 
-            expect(getTexts(buildRichMessage(pairs, unpaired))).toEqual([
+            expect(getTexts(buildRichMessage(pairs, unpaired, duty))).toEqual([
                 '*Current week pairs:*',
                 '1. *Max* & *Bob*',
                 'No pair this week: Alice',
+                'On duty this week: <@UALICE>',
                 'cc @extensions',
             ]);
         });

@@ -1,5 +1,3 @@
-import { isMonday, parseISO } from 'date-fns';
-
 // Team members table id
 export const TEAM_MEMBERS_TABLE_ID = '13cb7202886b4861b2198dc7b4af202f';
 
@@ -15,24 +13,5 @@ export const PROJECTS_TABLE_ID = '09ec81ba05ac4c48882c48989bb66294';
 // Slack channel id to post messages to
 export const SLACK_CHANNEL = 'CVDTRTE91';
 
-export interface DutyConfig {
-    groupId: string;
-    firstMonday: string;
-    // Notion Slack handles in rotation order, mapped to Slack member IDs.
-    members: Record<string, string>;
-}
-
-export const getDutyConfig = (value = process.env.SLACK_DUTY): DutyConfig | undefined => {
-    if (!value) {
-        return undefined;
-    }
-
-    const config = JSON.parse(value) as DutyConfig;
-    const ids = Object.values(config.members);
-    if (!/^S[A-Z0-9]+$/.test(config.groupId)
-        || !/^\d{4}-\d{2}-\d{2}$/.test(config.firstMonday) || !isMonday(parseISO(config.firstMonday))
-        || !ids.length || new Set(ids).size !== ids.length || ids.some((id) => !/^[UW][A-Z0-9]+$/.test(id))) {
-        throw new Error('SLACK_DUTY requires a group ID, a first Monday and unique Slack member IDs.');
-    }
-    return config;
-};
+// Dedicated Slack user group whose entire membership follows the duty rotation.
+export const DUTY_GROUP_ID = 'S0CSS2M961Y';
