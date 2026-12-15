@@ -7,7 +7,9 @@ import 'dotenv/config';
 
 const web = new WebClient(process.env.SLACK_TOKEN);
 
-/** Make the selected developer the sole member of the duty group and verify Slack's response. */
+/**
+ * Make the selected developer the sole member of the duty group and verify Slack's response.
+ */
 export const updateDutyGroup = async (userId: string): Promise<void> => {
     const { usergroup } = await web.usergroups.users.update({ usergroup: DUTY_GROUP_ID, users: userId });
     if (usergroup?.id !== DUTY_GROUP_ID || usergroup.users?.length !== 1 || usergroup.users[0] !== userId) {
@@ -15,7 +17,9 @@ export const updateDutyGroup = async (userId: string): Promise<void> => {
     }
 };
 
-/** Mention the assigned developer or explain why the group stayed unchanged. */
+/**
+ * Mention the assigned developer or explain why the group stayed unchanged.
+ */
 const dutyText = (duty: TeamMember | null): string => (duty
     ? `On duty this week: <@${duty.slackId}>`
     : 'On duty this week: nobody available. The Slack group is unchanged.');

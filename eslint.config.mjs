@@ -18,7 +18,6 @@ export default tseslint.config(
     }),
     {
         files: ['index.ts', 'src/**/*.ts'],
-        plugins: { jsdoc },
         rules: {
             'jsdoc/require-jsdoc': ['error', {
                 contexts: [
@@ -35,8 +34,9 @@ export default tseslint.config(
         },
     },
     {
-        plugins: { 'import-x': importX },
+        plugins: { 'import-x': importX, jsdoc },
         rules: {
+            'jsdoc/multiline-blocks': ['error', { noSingleLineBlocks: true, singleLineTags: [] }],
             '@stylistic/max-len': ['error', { code: 120, ignoreUrls: true }],
             '@stylistic/quote-props': ['error', 'as-needed'],
             '@typescript-eslint/explicit-function-return-type': 'error',

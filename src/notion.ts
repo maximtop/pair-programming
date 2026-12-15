@@ -42,7 +42,9 @@ const RETRYABLE_NOTION_ERROR_CODES = new Set([
     'notionhq_client_request_timeout',
 ]);
 
-/** Fields used to identify transient failures from the Notion SDK and fetch. */
+/**
+ * Fields used to identify transient failures from the Notion SDK and fetch.
+ */
 interface ErrorWithDetails {
     code?: string;
     message?: string;
@@ -51,22 +53,30 @@ interface ErrorWithDetails {
     cause?: { code?: string };
 }
 
-/** Retry limit and timing overrides for a Notion operation. */
+/**
+ * Retry limit and timing overrides for a Notion operation.
+ */
 interface NotionRetryOptions {
     attempts?: number;
     getDelayMs?: (attempt: number) => number;
     sleep?: (delayMs: number) => Promise<void>;
 }
 
-/** Wait for the retry delay without blocking the event loop. */
+/**
+ * Wait for the retry delay without blocking the event loop.
+ */
 const sleep = async (delayMs: number): Promise<void> => new Promise((resolve) => {
     setTimeout(resolve, delayMs);
 });
 
-/** Double the delay after each failed attempt, starting with attempt one. */
+/**
+ * Double the delay after each failed attempt, starting with attempt one.
+ */
 const getNotionRetryDelayMs = (attempt: number): number => NOTION_QUERY_RETRY_DELAY_MS * (2 ** (attempt - 1));
 
-/** Treat non-object exceptions as failures without an HTTP status or network code. */
+/**
+ * Treat non-object exceptions as failures without an HTTP status or network code.
+ */
 const getNotionErrorDetails = (error: unknown): ErrorWithDetails => {
     if (!error || typeof error !== 'object') {
         return {};
@@ -75,7 +85,9 @@ const getNotionErrorDetails = (error: unknown): ErrorWithDetails => {
     return error as ErrorWithDetails;
 };
 
-/** Prefer a network code or HTTP status over the full message in retry logs. */
+/**
+ * Prefer a network code or HTTP status over the full message in retry logs.
+ */
 const getNotionErrorSummary = (error: unknown): string => {
     const errorDetails = getNotionErrorDetails(error);
 
@@ -96,7 +108,9 @@ const getNotionErrorSummary = (error: unknown): string => {
     return 'unknown error';
 };
 
-/** Identify transient network failures, rate limits and server errors. */
+/**
+ * Identify transient network failures, rate limits and server errors.
+ */
 export const isRetryableNotionError = (error: unknown): boolean => {
     const errorDetails = getNotionErrorDetails(error);
 
@@ -109,7 +123,9 @@ export const isRetryableNotionError = (error: unknown): boolean => {
     return errorDetails.status !== undefined && (errorDetails.status === 429 || errorDetails.status >= 500);
 };
 
-/** Retry a repeatable Notion operation and propagate the last failure when attempts run out. */
+/**
+ * Retry a repeatable Notion operation and propagate the last failure when attempts run out.
+ */
 export const withNotionRetry = async <T>(
     operation: () => Promise<T>,
     label: string,
@@ -143,7 +159,9 @@ export const withNotionRetry = async <T>(
     return run(1);
 };
 
-/** Collect all pages, restarting the query if pagination fails with a transient error. */
+/**
+ * Collect all pages, restarting the query if pagination fails with a transient error.
+ */
 const queryDatabase = async (
     parameters: QueryDatabaseParameters,
     label: string,
@@ -208,7 +226,9 @@ const getTeamMembers = async (): Promise<TeamMember[]> => {
         .map(parseTeamMember);
 };
 
-/** Inclusive Notion date range linked to the teammate taking time off. */
+/**
+ * Inclusive Notion date range linked to the teammate taking time off.
+ */
 export interface Vacation {
     id: string;
     memberId: string;
@@ -270,7 +290,9 @@ const getVacations = async (now: Date): Promise<Vacation[]> => {
         .map(parseVacation);
 };
 
-/** Session date and member references used to reconstruct pairing history. */
+/**
+ * Session date and member references used to reconstruct pairing history.
+ */
 export interface PairSession {
     id: string;
     members: BaseTeamMember[];
@@ -402,7 +424,9 @@ export const getSessionIdsGeneratedThisWeek = async (now: Date): Promise<string[
     );
 };
 
-/** Past session scored by its age relative to the week being planned. */
+/**
+ * Past session scored by its age relative to the week being planned.
+ */
 interface WeightedPairSession {
     id: string;
     members: BaseTeamMember[];
@@ -463,7 +487,9 @@ function createMemberWeightsMap(previousSessions: WeightedPairSession[]): Map<st
     return weights;
 }
 
-/** Candidate pairs and their total repeat score for a subset of the team. */
+/**
+ * Candidate pairs and their total repeat score for a subset of the team.
+ */
 interface PairingResult<T extends BaseTeamMember> {
     pairs: Pair<T>[];
     score: number;
@@ -471,7 +497,9 @@ interface PairingResult<T extends BaseTeamMember> {
     sitOut?: T;
 }
 
-/** History weights and cached results shared within a single pairing search. */
+/**
+ * History weights and cached results shared within a single pairing search.
+ */
 interface PairingContext<T extends BaseTeamMember> {
     pairWeightsMap: Map<string, number>;
     memberWeightsMap: Map<string, number>;
@@ -627,7 +655,9 @@ export const getAvailableTeamMembers = <T extends BaseTeamMember>(
 // A fixed Monday and stable Notion page IDs make reruns independent of query order.
 const FIRST_DUTY_MONDAY = '2026-12-14';
 
-/** Select the next teammate with a Slack ID who can cover every weekday, or null if none can. */
+/**
+ * Select the next teammate with a Slack ID who can cover every weekday, or null if none can.
+ */
 const getDuty = (teamMembers: TeamMember[], vacations: Vacation[], now: Date): TeamMember | null => {
     const roster = teamMembers.filter((member) => member.slackId).sort((a, b) => a.id.localeCompare(b.id));
     if (new Set(roster.map((member) => member.slackId)).size !== roster.length) {
@@ -653,7 +683,9 @@ const getDuty = (teamMembers: TeamMember[], vacations: Vacation[], now: Date): T
     return duty;
 };
 
-/** Roster, availability and session history for the week containing `now`. */
+/**
+ * Roster, availability and session history for the week containing `now`.
+ */
 interface PairingPlanInput {
     teamMembers: TeamMember[];
     vacations: Vacation[];

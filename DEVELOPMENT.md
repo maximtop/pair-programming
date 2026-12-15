@@ -197,7 +197,8 @@ Operational caution:
 - Local execution uses `ts-node` with SWC.
 - Jest uses `@swc/jest` through [jest.config.ts](jest.config.ts).
 - ESLint uses the flat config in [eslint.config.mjs](eslint.config.mjs): the recommended `typescript-eslint` rules plus `@stylistic` formatting rules.
-- In `src/` and the CLI entrypoint, write a JSDoc description for interfaces, type aliases, enums, classes, methods, named module functions and exported constants. Run `yarn lint` to check for missing or empty descriptions.
+- Use `//` for single-line comments. Put the opening and closing delimiters of block comments on separate lines.
+- In `src/` and the CLI entrypoint, write a JSDoc description for interfaces, type aliases, enums, classes, methods, named module functions and exported constants. Run `yarn lint` to check for missing, empty or single-line JSDoc.
 - The current lint rules require explicit function return types and 4-space indentation.
 
 ### Build behavior
