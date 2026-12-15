@@ -34,17 +34,28 @@ it('reports only single-line block comments and reports each once', () => {
     ]);
 });
 
-it('requires nonempty JSDoc on interface properties but skips nested inline types', () => {
+it('requires nonempty JSDoc separated by a blank line between interface properties', () => {
     const messages = lint('src/example.ts', [
         '/**',
         ' * A roster entry.',
         ' */',
         'export interface Member {',
+        '    /**',
+        '     * Roster page ID.',
+        '     */',
         '    id: string;',
+        '    /**',
+        '     * Display name.',
+        '     */',
+        '    name: string;',
+        '',
+        '    alias?: string;',
+        '',
         '    /**',
         '     *',
         '     */',
-        '    name?: string;',
+        '    email?: string;',
+        '',
         '    /**',
         '     * Slack account for duty assignments.',
         '     */',
@@ -54,8 +65,9 @@ it('requires nonempty JSDoc on interface properties but skips nested inline type
     ]);
 
     expect(messages.map(({ line, ruleId }) => [line, ruleId])).toEqual([
-        [5, 'jsdoc/require-jsdoc'],
-        [6, 'jsdoc/require-description'],
+        [9, '@stylistic/lines-around-comment'],
+        [14, 'jsdoc/require-jsdoc'],
+        [16, 'jsdoc/require-description'],
     ]);
 });
 
@@ -66,12 +78,14 @@ it('requires both a parameter tag and a description in source files', () => {
         ' * @return A Slack mention.',
         ' */',
         'export const missing = (userId: string): string => userId;',
+        '',
         '/**',
         ' * Format a Slack mention.',
         ' * @param userId',
         ' * @return A Slack mention.',
         ' */',
         'export const empty = (userId: string): string => userId;',
+        '',
         '/**',
         ' * Format a Slack mention.',
         ' * @param userId Slack member ID of the developer on duty.',
@@ -93,25 +107,30 @@ it('requires a nonempty @return for values and promises, including Promise<void>
         ' * Get the retry limit.',
         ' */',
         'export const missing = (): number => 4;',
+        '',
         '/**',
         ' * Get the retry limit.',
         ' * @return',
         ' */',
         'export const empty = (): number => 4;',
+        '',
         '/**',
         ' * Get the retry limit.',
         ' * @returns Maximum number of attempts.',
         ' */',
         'export const plural = (): number => 4;',
+        '',
         '/**',
         ' * Get the retry limit.',
         ' * @return Maximum number of attempts.',
         ' */',
         'export const documented = (): number => 4;',
+        '',
         '/**',
         ' * Finish the run.',
         ' */',
         'export const finish = async (): Promise<void> => {};',
+        '',
         '/**',
         ' * Finish the run.',
         ' */',
@@ -121,8 +140,8 @@ it('requires a nonempty @return for values and promises, including Promise<void>
 
     expect(messages.map(({ line, ruleId }) => [line, ruleId])).toEqual([
         [1, 'jsdoc/require-returns'],
-        [7, 'jsdoc/require-returns-description'],
-        [10, 'jsdoc/require-returns'],
-        [20, 'jsdoc/require-returns'],
+        [8, 'jsdoc/require-returns-description'],
+        [12, 'jsdoc/require-returns'],
+        [24, 'jsdoc/require-returns'],
     ]);
 });

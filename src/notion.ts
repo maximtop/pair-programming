@@ -50,14 +50,17 @@ interface ErrorWithDetails {
      * SDK or network error code checked against the retryable codes.
      */
     code?: string;
+
     /**
      * Fallback text for retry logs when no code or HTTP status is available.
      */
     message?: string;
+
     /**
      * HTTP response status used to detect rate limits and server errors.
      */
     status?: number;
+
     /**
      * Underlying network error that fetch wraps in a TypeError.
      */
@@ -72,10 +75,12 @@ interface NotionRetryOptions {
      * Maximum number of attempts, including the initial request.
      */
     attempts?: number;
+
     /**
      * Maps the failed attempt number, starting at one, to a delay in milliseconds.
      */
     getDelayMs?: (attempt: number) => number;
+
     /**
      * Waits for the requested delay in milliseconds before the next attempt.
      */
@@ -273,14 +278,17 @@ export interface Vacation {
      * Notion page ID of the vacation record.
      */
     id: string;
+
     /**
      * Roster page ID of the teammate taking time off.
      */
     memberId: string;
+
     /**
      * First day off, including the full day even if Notion supplies a time.
      */
     start: string;
+
     /**
      * Last day off, inclusive, or null for a single day.
      */
@@ -352,10 +360,12 @@ export interface PairSession {
      * Notion page ID used to exclude a session when previewing a rerun.
      */
     id: string;
+
     /**
      * Participants linked through the session's team member relation.
      */
     members: BaseTeamMember[];
+
     /**
      * Session date from Notion used to calculate how much the pairing counts as a repeat.
      */
@@ -501,10 +511,12 @@ interface WeightedPairSession {
      * Notion page ID of the original session.
      */
     id: string;
+
     /**
      * Participants whose pairing and individual totals include this session.
      */
     members: BaseTeamMember[];
+
     /**
      * Contribution to the repeat score after discounting the session's age.
      */
@@ -576,10 +588,12 @@ interface PairingResult<T extends BaseTeamMember> {
      * Partner assignments for the subset of teammates being evaluated.
      */
     pairs: Pair<T>[];
+
     /**
      * Sum of the pairs' repeat weights. Lower scores win.
      */
     score: number;
+
     /**
      * Teammate left without a partner when the subset has an odd size.
      */
@@ -594,10 +608,12 @@ interface PairingContext<T extends BaseTeamMember> {
      * Total repeat weight keyed by the pair's sorted member IDs.
      */
     pairWeightsMap: Map<string, number>;
+
     /**
      * Participation weight by member ID used to break ties when choosing who sits out.
      */
     memberWeightsMap: Map<string, number>;
+
     /**
      * Best pairing for each set of remaining teammates, keyed by sorted member IDs.
      */
@@ -799,18 +815,22 @@ interface PairingPlanInput {
      * Enabled roster entries before checking vacations and duty eligibility.
      */
     teamMembers: TeamMember[];
+
     /**
      * Time off used to check pairing availability and replay past duty assignments.
      */
     vacations: Vacation[];
+
     /**
      * Session history before exclusions and age weighting.
      */
     previousPairSessions: PairSession[];
+
     /**
      * Session page IDs to omit so a preview can reproduce this week's original plan.
      */
     ignoredSessionIds: string[];
+
     /**
      * Reference date for the workweek, duty rotation and session weights.
      */

@@ -50,6 +50,7 @@ export default tseslint.config(
             jsdoc: { tagNamePreference: { returns: 'return' } },
         },
         rules: {
+            '@stylistic/lines-around-comment': ['error', { beforeBlockComment: true, allowInterfaceStart: true }],
             'jsdoc/require-jsdoc': ['error', {
                 contexts: [
                     'TSInterfaceDeclaration',

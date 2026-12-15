@@ -198,6 +198,7 @@ Operational caution:
 - Jest uses `@swc/jest` through [jest.config.ts](jest.config.ts).
 - ESLint uses the flat config in [eslint.config.mjs](eslint.config.mjs): the recommended `typescript-eslint` rules plus `@stylistic` formatting rules.
 - Use `//` for single-line comments. Put the opening and closing delimiters of block comments on separate lines.
+- Leave one blank line before each block comment, except at the start of a file or interface.
 - In `src/` and the CLI entrypoint, write a JSDoc description for interfaces and their properties, type aliases, enums, classes, methods, named module functions and exported constants.
 - Describe each function parameter with `@param`, including destructured properties such as `options.dryRun`.
 - Use `@return` to describe the result or when a `Promise<void>` resolves. Omit it for synchronous `void` functions. Keep types in TypeScript. Run `yarn lint` to check the documentation.
