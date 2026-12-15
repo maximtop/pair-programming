@@ -53,6 +53,7 @@ export default tseslint.config(
             'jsdoc/require-jsdoc': ['error', {
                 contexts: [
                     'TSInterfaceDeclaration',
+                    'TSInterfaceBody > TSPropertySignature',
                     'TSTypeAliasDeclaration',
                     'TSEnumDeclaration',
                     'ExportNamedDeclaration[declaration.type="VariableDeclaration"]',

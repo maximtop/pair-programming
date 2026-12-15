@@ -2,10 +2,16 @@
  * A Notion roster entry used for pairing and weekly duty.
  */
 export interface TeamMember {
+    /**
+     * Notion roster page ID used to match vacations and pairing history.
+     */
     id: string;
+    /**
+     * Display name from the roster used in the run log and Slack announcement.
+     */
     name: string;
     /**
-     * Empty when the member participates in pairing only.
+     * Slack member ID for duty rotation, or an empty string for pairing only.
      */
     slackId: string;
 }
@@ -19,6 +25,9 @@ export type Pair<T extends BaseTeamMember> = [T, T];
  * The Notion page ID links a teammate to vacations and past sessions.
  */
 export interface BaseTeamMember {
+    /**
+     * Notion roster page ID used to identify the same teammate across sessions.
+     */
     id: string;
 }
 
@@ -30,6 +39,9 @@ export interface PairingPlan {
      * Null when nobody can cover the entire working week.
      */
     duty: TeamMember | null;
+    /**
+     * Weekly partner assignments in announcement order.
+     */
     pairs: Pair<TeamMember>[];
     /**
      * The available teammate who sits out when the roster has an odd size.

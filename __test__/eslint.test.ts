@@ -34,6 +34,31 @@ it('reports only single-line block comments and reports each once', () => {
     ]);
 });
 
+it('requires nonempty JSDoc on interface properties but skips nested inline types', () => {
+    const messages = lint('src/example.ts', [
+        '/**',
+        ' * A roster entry.',
+        ' */',
+        'export interface Member {',
+        '    id: string;',
+        '    /**',
+        '     *',
+        '     */',
+        '    name?: string;',
+        '    /**',
+        '     * Slack account for duty assignments.',
+        '     */',
+        '    slack: { id: string };',
+        '}',
+        '',
+    ]);
+
+    expect(messages.map(({ line, ruleId }) => [line, ruleId])).toEqual([
+        [5, 'jsdoc/require-jsdoc'],
+        [6, 'jsdoc/require-description'],
+    ]);
+});
+
 it('requires both a parameter tag and a description in source files', () => {
     const messages = lint('src/example.ts', [
         '/**',

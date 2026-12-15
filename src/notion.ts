@@ -46,10 +46,21 @@ const RETRYABLE_NOTION_ERROR_CODES = new Set([
  * Fields used to identify transient failures from the Notion SDK and fetch.
  */
 interface ErrorWithDetails {
+    /**
+     * SDK or network error code checked against the retryable codes.
+     */
     code?: string;
+    /**
+     * Fallback text for retry logs when no code or HTTP status is available.
+     */
     message?: string;
+    /**
+     * HTTP response status used to detect rate limits and server errors.
+     */
     status?: number;
-    // Built-in fetch rejects with `TypeError: fetch failed` and keeps the network error here
+    /**
+     * Underlying network error that fetch wraps in a TypeError.
+     */
     cause?: { code?: string };
 }
 
@@ -57,8 +68,17 @@ interface ErrorWithDetails {
  * Retry limit and timing overrides for a Notion operation.
  */
 interface NotionRetryOptions {
+    /**
+     * Maximum number of attempts, including the initial request.
+     */
     attempts?: number;
+    /**
+     * Maps the failed attempt number, starting at one, to a delay in milliseconds.
+     */
     getDelayMs?: (attempt: number) => number;
+    /**
+     * Waits for the requested delay in milliseconds before the next attempt.
+     */
     sleep?: (delayMs: number) => Promise<void>;
 }
 
@@ -249,10 +269,21 @@ const getTeamMembers = async (): Promise<TeamMember[]> => {
  * Inclusive Notion date range linked to the teammate taking time off.
  */
 export interface Vacation {
+    /**
+     * Notion page ID of the vacation record.
+     */
     id: string;
+    /**
+     * Roster page ID of the teammate taking time off.
+     */
     memberId: string;
+    /**
+     * First day off, including the full day even if Notion supplies a time.
+     */
     start: string;
-    // Null for a single-day vacation
+    /**
+     * Last day off, inclusive, or null for a single day.
+     */
     end: string | null;
 }
 
@@ -317,8 +348,17 @@ const getVacations = async (now: Date): Promise<Vacation[]> => {
  * Session date and member references used to reconstruct pairing history.
  */
 export interface PairSession {
+    /**
+     * Notion page ID used to exclude a session when previewing a rerun.
+     */
     id: string;
+    /**
+     * Participants linked through the session's team member relation.
+     */
     members: BaseTeamMember[];
+    /**
+     * Session date from Notion used to calculate how much the pairing counts as a repeat.
+     */
     date: string;
 }
 
@@ -457,9 +497,17 @@ export const getSessionIdsGeneratedThisWeek = async (now: Date): Promise<string[
  * Past session scored by its age relative to the week being planned.
  */
 interface WeightedPairSession {
+    /**
+     * Notion page ID of the original session.
+     */
     id: string;
+    /**
+     * Participants whose pairing and individual totals include this session.
+     */
     members: BaseTeamMember[];
-    // How much the session counts as a repeat; see `getSessionWeight`
+    /**
+     * Contribution to the repeat score after discounting the session's age.
+     */
     weight: number;
 }
 
@@ -524,9 +572,17 @@ function createMemberWeightsMap(previousSessions: WeightedPairSession[]): Map<st
  * Candidate pairs and their total repeat score for a subset of the team.
  */
 interface PairingResult<T extends BaseTeamMember> {
+    /**
+     * Partner assignments for the subset of teammates being evaluated.
+     */
     pairs: Pair<T>[];
+    /**
+     * Sum of the pairs' repeat weights. Lower scores win.
+     */
     score: number;
-    // The member left without a pair when the number of members is odd
+    /**
+     * Teammate left without a partner when the subset has an odd size.
+     */
     sitOut?: T;
 }
 
@@ -534,8 +590,17 @@ interface PairingResult<T extends BaseTeamMember> {
  * History weights and cached results shared within a single pairing search.
  */
 interface PairingContext<T extends BaseTeamMember> {
+    /**
+     * Total repeat weight keyed by the pair's sorted member IDs.
+     */
     pairWeightsMap: Map<string, number>;
+    /**
+     * Participation weight by member ID used to break ties when choosing who sits out.
+     */
     memberWeightsMap: Map<string, number>;
+    /**
+     * Best pairing for each set of remaining teammates, keyed by sorted member IDs.
+     */
     cache: Map<string, PairingResult<T>>;
 }
 
@@ -730,11 +795,25 @@ const getDuty = (teamMembers: TeamMember[], vacations: Vacation[], now: Date): T
  * Roster, availability and session history for the week containing `now`.
  */
 interface PairingPlanInput {
+    /**
+     * Enabled roster entries before checking vacations and duty eligibility.
+     */
     teamMembers: TeamMember[];
+    /**
+     * Time off used to check pairing availability and replay past duty assignments.
+     */
     vacations: Vacation[];
+    /**
+     * Session history before exclusions and age weighting.
+     */
     previousPairSessions: PairSession[];
-    // Sessions to leave out of the history
+    /**
+     * Session page IDs to omit so a preview can reproduce this week's original plan.
+     */
     ignoredSessionIds: string[];
+    /**
+     * Reference date for the workweek, duty rotation and session weights.
+     */
     now: Date;
 }
 
