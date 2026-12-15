@@ -4,6 +4,30 @@ import { importX } from 'eslint-plugin-import-x';
 import jsdoc from 'eslint-plugin-jsdoc';
 import tseslint from 'typescript-eslint';
 
+const noSingleLineBlockComment = {
+    create(context) {
+        return {
+            Program() {
+                for (const comment of context.sourceCode.getAllComments()) {
+                    if (comment.type !== 'Block' || comment.loc.start.line !== comment.loc.end.line) {
+                        continue;
+                    }
+
+                    // jsdoc/multiline-blocks reports and fixes JSDoc separately.
+                    if (/^\*\s/u.test(comment.value)) {
+                        continue;
+                    }
+
+                    context.report({
+                        loc: comment.loc,
+                        message: 'Use // for a single-line comment or split the block across multiple lines.',
+                    });
+                }
+            },
+        };
+    },
+};
+
 export default tseslint.config(
     { ignores: ['dist', 'coverage'] },
     js.configs.recommended,
@@ -16,6 +40,10 @@ export default tseslint.config(
         braceStyle: '1tbs',
         arrowParens: true,
     }),
+    {
+        files: ['**/*.ts'],
+        rules: { '@typescript-eslint/explicit-function-return-type': 'error' },
+    },
     {
         files: ['index.ts', 'src/**/*.ts'],
         rules: {
@@ -34,12 +62,16 @@ export default tseslint.config(
         },
     },
     {
-        plugins: { 'import-x': importX, jsdoc },
+        plugins: {
+            'import-x': importX,
+            jsdoc,
+            local: { rules: { 'no-single-line-block-comment': noSingleLineBlockComment } },
+        },
         rules: {
+            'local/no-single-line-block-comment': 'error',
             'jsdoc/multiline-blocks': ['error', { noSingleLineBlocks: true, singleLineTags: [] }],
             '@stylistic/max-len': ['error', { code: 120, ignoreUrls: true }],
             '@stylistic/quote-props': ['error', 'as-needed'],
-            '@typescript-eslint/explicit-function-return-type': 'error',
             'no-console': 'error',
             'import-x/first': 'error',
             'import-x/newline-after-import': 'error',
