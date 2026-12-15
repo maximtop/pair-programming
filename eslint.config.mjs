@@ -1,6 +1,7 @@
 import js from '@eslint/js';
 import stylistic from '@stylistic/eslint-plugin';
 import { importX } from 'eslint-plugin-import-x';
+import jsdoc from 'eslint-plugin-jsdoc';
 import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
@@ -15,6 +16,24 @@ export default tseslint.config(
         braceStyle: '1tbs',
         arrowParens: true,
     }),
+    {
+        files: ['index.ts', 'src/**/*.ts'],
+        plugins: { jsdoc },
+        rules: {
+            'jsdoc/require-jsdoc': ['error', {
+                contexts: [
+                    'TSInterfaceDeclaration',
+                    'TSTypeAliasDeclaration',
+                    'TSEnumDeclaration',
+                    'ExportNamedDeclaration[declaration.type="VariableDeclaration"]',
+                    'Program > VariableDeclaration > VariableDeclarator > :function',
+                ],
+                require: { ClassDeclaration: true, MethodDefinition: true },
+                enableFixer: false,
+            }],
+            'jsdoc/require-description': ['error', { contexts: ['any'] }],
+        },
+    },
     {
         plugins: { 'import-x': importX },
         rules: {

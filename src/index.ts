@@ -2,11 +2,13 @@ import { addPairSessions, getPairingPlan, getSessionIdsGeneratedThisWeek } from 
 import { publishToSlack, updateDutyGroup } from './slack';
 import { PairingPlan } from './types';
 
+/** Controls whether the weekly plan may change Notion and Slack. */
 export interface RunOptions {
-    // Print the plan without changing Notion or Slack
+    /** Print the plan without changing Notion or Slack. */
     dryRun: boolean;
 }
 
+/** Write a status message to the CLI and GitHub Actions log. */
 const log = (message: string): void => {
     // eslint-disable-next-line no-console
     console.log(message);
@@ -41,6 +43,7 @@ export const describePlan = (plan: PairingPlan): string => {
     return lines.join('\n');
 };
 
+/** Preview the week or publish it once, skipping weeks with existing bot-created sessions. */
 export const main = async ({ dryRun }: RunOptions): Promise<void> => {
     const now = new Date();
     const generatedIds = await getSessionIdsGeneratedThisWeek(now);
