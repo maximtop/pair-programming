@@ -1,20 +1,30 @@
 import { addPairSessions, getPairingPlan, getSessionIdsGeneratedThisWeek } from './notion';
-import { publishToSlack } from './slack';
+import { publishToSlack, updateDutyGroup } from './slack';
 import { PairingPlan } from './types';
 
+/**
+ * Controls whether the weekly plan may change Notion and Slack.
+ */
 export interface RunOptions {
-    // Print the plan without writing to Notion or posting to Slack
+    /**
+     * Print the plan without changing Notion or Slack.
+     */
     dryRun: boolean;
 }
 
+/**
+ * Write a status message to the CLI and GitHub Actions log.
+ * @param message Run status or plan to print.
+ */
 const log = (message: string): void => {
     // eslint-disable-next-line no-console
     console.log(message);
 };
 
 /**
- * Describes the plan for the run log
- * @param plan
+ * Format the weekly plan for the run log.
+ * @param plan Pairings, absences and duty assignment for the selected week.
+ * @return A multiline summary with numbered pairs and the duty status.
  */
 export const describePlan = (plan: PairingPlan): string => {
     const names = (members: { name: string }[]): string => members.map((member) => member.name).join(', ');
@@ -36,9 +46,18 @@ export const describePlan = (plan: PairingPlan): string => {
         lines.push(`On vacation: ${names(plan.onVacation)}`);
     }
 
+    lines.push(`On duty: ${plan.duty?.name ?? 'nobody available'}`);
+    lines.push(`Duty group: ${plan.dutyGroup.length ? names(plan.dutyGroup) : 'unchanged'}`);
+
     return lines.join('\n');
 };
 
+/**
+ * Preview the week or publish it once, skipping weeks with existing bot-created sessions.
+ * @param options Settings for this run.
+ * @param options.dryRun Print the plan without writing to Notion or Slack.
+ * @return A promise that resolves when the run completes or skips an already planned week.
+ */
 export const main = async ({ dryRun }: RunOptions): Promise<void> => {
     const now = new Date();
     const generatedIds = await getSessionIdsGeneratedThisWeek(now);
@@ -56,7 +75,7 @@ export const main = async ({ dryRun }: RunOptions): Promise<void> => {
     log(describePlan(plan));
 
     if (dryRun) {
-        log('Dry run: nothing is written to Notion or posted to Slack.');
+        log('Dry run: Notion and Slack are unchanged.');
         if (generatedIds.length > 0) {
             log(`${generatedIds.length} sessions are already generated this week, so a real run would do nothing. `
                 + 'The plan above leaves them out of the history: it is what this code would generate for this week.');
@@ -64,11 +83,16 @@ export const main = async ({ dryRun }: RunOptions): Promise<void> => {
         return;
     }
 
+    // A failed Slack update must be retryable before the Notion rerun guard takes effect.
+    if (plan.dutyGroup.length > 0) {
+        await updateDutyGroup(plan.dutyGroup.map((member) => member.slackId));
+    }
+
     if (plan.pairs.length === 0) {
-        log('Fewer than two members are available: nothing is written to Notion or posted to Slack.');
+        log('Fewer than two members are available: no pair sessions or announcement.');
         return;
     }
 
     await addPairSessions(plan.pairs);
-    await publishToSlack(plan.pairs, plan.unpaired);
+    await publishToSlack(plan);
 };

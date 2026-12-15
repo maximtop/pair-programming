@@ -1,6 +1,6 @@
 import { describePlan, main } from '../src/index';
 import { addPairSessions, getPairingPlan, getSessionIdsGeneratedThisWeek } from '../src/notion';
-import { publishToSlack } from '../src/slack';
+import { publishToSlack, updateDutyGroup } from '../src/slack';
 import { PairingPlan, TeamMember } from '../src/types';
 
 jest.mock('../src/notion', () => ({
@@ -11,11 +11,15 @@ jest.mock('../src/notion', () => ({
 
 jest.mock('../src/slack', () => ({
     publishToSlack: jest.fn(),
+    updateDutyGroup: jest.fn(),
 }));
 
-const member = (name: string): TeamMember => ({ id: name.toLowerCase(), name, slack: '' });
+const member = (name: string): TeamMember => ({ id: name.toLowerCase(), name, slackId: `U${name.toUpperCase()}` });
 
+const duty = member('Alice');
 const plan: PairingPlan = {
+    duty,
+    dutyGroup: [duty, member('John')],
     pairs: [[member('Max'), member('Bob')]],
     unpaired: [member('Alice')],
     onVacation: [member('John'), member('Kate')],
@@ -24,11 +28,13 @@ const plan: PairingPlan = {
 describe('describePlan', () => {
     it('lists the pairs, the unpaired member and the members on vacation', () => {
         expect(describePlan(plan))
-            .toBe('Pairs:\n1. Max & Bob\nNo pair this week: Alice\nOn vacation: John, Kate');
+            .toBe('Pairs:\n1. Max & Bob\nNo pair this week: Alice\nOn vacation: John, Kate'
+                + '\nOn duty: Alice\nDuty group: Alice, John');
     });
 
-    it('says when there are no pairs', () => {
-        expect(describePlan({ pairs: [], unpaired: [], onVacation: [] })).toBe('Pairs:\n(none)');
+    it('reports an empty plan and leaves the duty group unchanged', () => {
+        expect(describePlan({ pairs: [], unpaired: [], onVacation: [], duty: null, dutyGroup: [] }))
+            .toBe('Pairs:\n(none)\nOn duty: nobody available\nDuty group: unchanged');
     });
 });
 
@@ -56,15 +62,61 @@ describe('main', () => {
         expect(getPairingPlan).toHaveBeenCalledWith(expect.any(Date), []);
         expect(logSpy).toHaveBeenCalledWith(describePlan(plan));
         expect(addPairSessions).toHaveBeenCalledWith(plan.pairs);
-        expect(publishToSlack).toHaveBeenCalledWith(plan.pairs, plan.unpaired);
+        expect(publishToSlack).toHaveBeenCalledWith(plan);
+        expect(updateDutyGroup).toHaveBeenCalledWith(['UALICE', 'UJOHN']);
     });
 
-    it('prints the plan and writes nothing on a dry run', async () => {
+    it('does not announce pairs if saving them to Notion fails', async () => {
+        const failure = new Error('Notion unavailable');
+        jest.mocked(addPairSessions).mockRejectedValueOnce(failure);
+
+        await expect(main({ dryRun: false })).rejects.toBe(failure);
+        expect(publishToSlack).not.toHaveBeenCalled();
+    });
+
+    it('previews duty without touching Slack or Notion', async () => {
         await main({ dryRun: true });
 
-        expect(logSpy).toHaveBeenCalledWith(describePlan(plan));
+        expect(getLog()).toContain('On duty: Alice');
+        expect(updateDutyGroup).not.toHaveBeenCalled();
         expect(addPairSessions).not.toHaveBeenCalled();
         expect(publishToSlack).not.toHaveBeenCalled();
+    });
+
+    it('leaves the run retryable after an update failure and announces only the confirmed assignment', async () => {
+        jest.mocked(updateDutyGroup).mockRejectedValueOnce(new Error('permission_denied'));
+        await expect(main({ dryRun: false })).rejects.toThrow('permission_denied');
+        expect(addPairSessions).not.toHaveBeenCalled();
+        expect(publishToSlack).not.toHaveBeenCalled();
+
+        await main({ dryRun: false });
+        expect(updateDutyGroup).toHaveBeenCalledWith(['UALICE', 'UJOHN']);
+        expect(addPairSessions).toHaveBeenCalledTimes(1);
+        expect(publishToSlack).toHaveBeenCalledWith(plan);
+    });
+
+    it('updates duty even when the only available developer cannot form a pair', async () => {
+        jest.mocked(getPairingPlan).mockResolvedValue({ ...plan, pairs: [], dutyGroup: [duty] });
+        await main({ dryRun: false });
+        expect(updateDutyGroup).toHaveBeenCalledWith([duty.slackId]);
+        expect(addPairSessions).not.toHaveBeenCalled();
+        expect(publishToSlack).not.toHaveBeenCalled();
+    });
+
+    it('keeps only observers when nobody is available for duty', async () => {
+        jest.mocked(getPairingPlan).mockResolvedValue({ ...plan, duty: null, dutyGroup: [member('John')] });
+        await main({ dryRun: false });
+        expect(updateDutyGroup).toHaveBeenCalledWith(['UJOHN']);
+        expect(getLog()).toContain('nobody available');
+    });
+
+    it('keeps the previous group when nobody is available and there are no observers', async () => {
+        const noDuty = { ...plan, duty: null, dutyGroup: [] };
+        jest.mocked(getPairingPlan).mockResolvedValue(noDuty);
+        await main({ dryRun: false });
+        expect(updateDutyGroup).not.toHaveBeenCalled();
+        expect(getLog()).toContain('nobody available');
+        expect(publishToSlack).toHaveBeenCalledWith(noDuty);
     });
 
     it('does nothing when the pairs for this week are already generated', async () => {
@@ -73,6 +125,7 @@ describe('main', () => {
         await main({ dryRun: false });
 
         expect(getPairingPlan).not.toHaveBeenCalled();
+        expect(updateDutyGroup).not.toHaveBeenCalled();
         expect(addPairSessions).not.toHaveBeenCalled();
         expect(publishToSlack).not.toHaveBeenCalled();
         expect(getLog()).toContain('already generated (3 sessions in Notion)');
@@ -92,7 +145,7 @@ describe('main', () => {
     });
 
     it('writes and posts nothing when there are no pairs', async () => {
-        jest.mocked(getPairingPlan).mockResolvedValue({ pairs: [], unpaired: [member('Max')], onVacation: [] });
+        jest.mocked(getPairingPlan).mockResolvedValue({ ...plan, pairs: [], duty: null, dutyGroup: [] });
 
         await main({ dryRun: false });
 

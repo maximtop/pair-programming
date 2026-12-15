@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
     inputs:
       dry_run:
-        description: 'Print the pairs without writing to Notion or posting to Slack'
+        description: 'Print the weekly plan without changing Notion or Slack'
         type: boolean
         default: false
 

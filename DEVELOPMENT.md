@@ -9,7 +9,7 @@ Required tools:
 - Node.js `24.x` to match CI and GitHub Actions workflows
 - Yarn Classic `1.x` (`1.22.5` is installed in this workspace)
 - A Notion integration token with access to the configured databases
-- A Slack token that can post to the configured channel
+- A Slack token that can post to the configured channel and update the duty group
 
 Version notes:
 
@@ -54,7 +54,35 @@ Notes:
 
 - `NOTION_API_KEY` is used by the Notion client in [src/notion.ts](src/notion.ts).
 - `SLACK_TOKEN` is used by the Slack Web API client in [src/slack.ts](src/slack.ts).
-- Database IDs and the Slack channel ID are hard-coded in [src/config.ts](src/config.ts). If you need to point the script at a different workspace or channel, update that file deliberately.
+- [src/config.ts](src/config.ts) defines the Notion database IDs, the Slack
+  announcement channel (`SLACK_CHANNEL`) and the duty group (`DUTY_GROUP_ID`).
+
+#### Weekly duty rotation
+
+In the Notion team table, enable each participant and paste their Slack member ID
+into the `Slack ID` text column. Use **Copy member ID** in their Slack profile.
+An empty ID keeps the teammate in pairing only. Duplicate or malformed IDs and
+observers without IDs stop the run before it writes anything.
+
+Check `Duty observer` for enabled teammates who should receive every duty alert,
+even on vacation. Observers still take regular turns. The group includes each
+person once, and the announcement names only the developer on duty. Uncheck
+the box to return to receiving alerts only when assigned, starting with the
+next weekly update.
+
+Each Monday the bot chooses the next enabled teammate available for all five
+weekdays. The rotation follows Notion page IDs starting the week of December 14,
+2026, so sorting the table or renaming someone has no effect. The bot replays
+the current roster and vacation history from that week. Changes to the roster
+or previous vacations can shift the schedule.
+
+The bot replaces the entire membership of `DUTY_GROUP_ID` in [src/config.ts](src/config.ts)
+before creating pair sessions. Grant the bot `usergroups:write` and confirm that
+workspace members can edit user groups before enabling live runs.
+See [Slack's requirements](https://docs.slack.dev/reference/methods/usergroups.users.update/).
+A failed update stops the run so it can be retried. If nobody can cover the
+week, the bot reports the gap and keeps only observers in the group. With no
+assignment and no observers, it leaves the group unchanged.
 
 ### 3. Run the project locally
 
@@ -65,7 +93,7 @@ yarn start --dry-run
 ```
 
 A dry run reads Notion, prints the pairs, who is left without a pair, and who is
-skipped because of a vacation, and stops. It does not write to Notion or post to Slack, and it
+skipped because of a vacation, and the duty assignment. It leaves Notion and Slack unchanged and
 needs only `NOTION_API_KEY`.
 
 If the pairs for the current week are already generated, a dry run leaves this
@@ -82,6 +110,7 @@ What this does:
 
 - Loads team members, vacations, and previous pair sessions from Notion
 - Computes this week’s pairings and prints them to the log
+- Updates the configured duty group and names the developer in the weekly announcement
 - Creates planned pair-session entries in Notion
 - Posts the resulting list to Slack, naming the teammate left without a pair
 
@@ -92,8 +121,8 @@ Important:
 - A real run does nothing if the integration has already created pair sessions
   since Monday of the current week. See
   [The run says pairs are already generated](#the-run-says-pairs-are-already-generated).
-- A real run writes and posts nothing when fewer than two teammates are
-  available.
+- With fewer than two available teammates the bot skips pair sessions and the
+  announcement. It can still assign duty to one available teammate.
 
 ## Development Workflow
 
@@ -163,7 +192,7 @@ Temporary fallback guidance:
 Operational caution:
 
 - A manual run of [generate-pairs.yml](.github/workflows/generate-pairs.yml) performs live writes to Notion and Slack unless you tick its `dry_run` input.
-- With `dry_run` ticked, the workflow runs `yarn start --dry-run` and only prints the pairs to the job log.
+- With `dry_run` ticked, the workflow runs `yarn start --dry-run` and only prints the plan to the job log.
 - Run that workflow without `dry_run` only when you are prepared for those external side effects.
 - The schedule is Monday 05:05 in `Europe/Nicosia`. GitHub starts scheduled runs hours late (5 to 9 hours in autumn 2026), so the early schedule brings the pairs to Slack around midday instead of the afternoon. Keep the run on Monday: the week of the rerun guard and of the vacation rule starts on Monday.
 - The workflow runs `yarn start` with `TZ=Europe/Nicosia`, so the week starts on Monday in the team’s time zone and dates match a local run. Keep it in step with the `timezone` of the schedule.
@@ -174,7 +203,14 @@ Operational caution:
 - `tsc --noEmit` type-checks the sources and the tests in strict mode via [tsconfig.json](tsconfig.json).
 - Local execution uses `ts-node` with SWC.
 - Jest uses `@swc/jest` through [jest.config.ts](jest.config.ts).
-- ESLint uses the flat config in [eslint.config.mjs](eslint.config.mjs): the recommended `typescript-eslint` rules plus `@stylistic` formatting rules.
+- [eslint.config.mjs](eslint.config.mjs) combines `typescript-eslint`,
+  `@stylistic`, `eslint-plugin-import-x` and `eslint-plugin-jsdoc`. The local
+  `no-single-line-block-comment` rule also covers inline block comments.
+- Use `//` for single-line comments. Put the opening and closing delimiters of block comments on separate lines.
+- Leave one blank line before each block comment, except at the start of a file or interface.
+- In `src/` and the CLI entrypoint, write a JSDoc description for interfaces and their properties, type aliases, enums, classes, methods, named module functions and exported constants.
+- Describe each function parameter with `@param`, including destructured properties such as `options.dryRun`.
+- Use `@return` to describe the result or when a `Promise<void>` resolves. Omit it for synchronous `void` functions. Keep types in TypeScript. Run `yarn lint` to check the documentation.
 - The current lint rules require explicit function return types and 4-space indentation.
 
 ### Build behavior
@@ -202,8 +238,9 @@ There is no production build step or output directory in this repository.
 
 ### Point the automation at different data sources
 
-- Notion database IDs and the Slack channel ID are defined in [src/config.ts](src/config.ts).
-- Changing those IDs changes the external systems affected by `yarn start`, so treat that as an operational change rather than a refactor.
+- Update the Notion database IDs, `SLACK_CHANNEL` and `DUTY_GROUP_ID` in
+  [src/config.ts](src/config.ts) for the target workspace. Verify the group
+  ID before a live run because the bot replaces its entire membership.
 
 ### Run tests while iterating
 
@@ -221,11 +258,12 @@ Check that:
 
 - `.env` exists in the repository root
 - `NOTION_API_KEY` is valid and has access to the configured Notion databases
-- `SLACK_TOKEN` can post to the Slack channel configured in [src/config.ts](src/config.ts)
+- `SLACK_TOKEN` can post to the channel and update the duty group configured in [src/config.ts](src/config.ts)
 
 ### `yarn start` writes to the wrong workspace or channel
 
-This project does not read database IDs or the Slack channel from the environment. Review [src/config.ts](src/config.ts) before running the script.
+Check the Notion database IDs, Slack channel ID and duty group ID in
+[src/config.ts](src/config.ts). Environment variables only supply credentials.
 
 ### No pairs are created for one teammate
 
@@ -256,7 +294,13 @@ database, then run the workflow again.
 
 ### Tests pass but the live run is still risky
 
-The unit tests cover pure helpers and the run orchestration with Notion and Slack mocked: pairing, vacation availability, Notion retries and query filters, the dry run and the rerun guard, and Slack message formatting. They do not exercise live Notion or Slack API calls. Use `yarn start --dry-run` to check a change against live data, and treat `yarn start` as an integration action with side effects.
+The tests cover pairing, vacation availability, weekly duty rotation,
+observers, Notion retries and filters, dry runs and the rerun guard. Slack
+tests check announcements and group updates, including rejected requests
+and unexpected membership. The tests mock both services.
+
+Use `yarn start --dry-run` to preview the plan with live Notion data. This
+preview skips Slack calls, so it cannot verify the bot's permissions.
 
 ## Additional Resources
 
