@@ -65,6 +65,16 @@ describe('weekly duty', () => {
         expect(plan(21, vacations).duty?.slackId).toBe('UALICE');
     });
 
+    it('clears the previous assignment for an uncovered week and resumes with the next developer', () => {
+        const vacations = team.map(({ id }) => ({ ...friday, memberId: id, start: '2026-12-21' }));
+        expect(plan(14, vacations).duty?.slackId).toBe('UALICE');
+
+        const uncovered = plan(21, vacations);
+        expect(uncovered.duty).toBeNull();
+        expect(uncovered.dutyGroup).toEqual([]);
+        expect(plan(28, vacations).duty?.slackId).toBe('UBOB');
+    });
+
     it('includes newly enabled members automatically and keeps people without IDs in pairing', () => {
         const newcomer = { id: 'a', name: 'New', slackId: 'UNEW' };
         const noId = { id: '0', name: 'Missing', slackId: '' };
@@ -74,8 +84,8 @@ describe('weekly duty', () => {
         expect(plan(14, [], [noId]).duty).toBeNull();
     });
 
-    it('rejects duplicate Slack IDs', () => {
-        const duplicate = { ...team[0], id: 'other' };
-        expect(() => plan(14, [], [...team, duplicate])).toThrow('Duplicate Slack ID');
+    it('identifies both teammates sharing a Slack ID', () => {
+        const duplicate = { ...team[0], id: 'other', name: 'Chris' };
+        expect(() => plan(14, [], [...team, duplicate])).toThrow('Duplicate Slack ID UBOB for bob and Chris');
     });
 });

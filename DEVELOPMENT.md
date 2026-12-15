@@ -54,7 +54,8 @@ Notes:
 
 - `NOTION_API_KEY` is used by the Notion client in [src/notion.ts](src/notion.ts).
 - `SLACK_TOKEN` is used by the Slack Web API client in [src/slack.ts](src/slack.ts).
-- Database IDs and the Slack channel ID are hard-coded in [src/config.ts](src/config.ts). If you need to point the script at a different workspace or channel, update that file deliberately.
+- [src/config.ts](src/config.ts) defines the Notion database IDs, the Slack
+  announcement channel (`SLACK_CHANNEL`) and the duty group (`DUTY_GROUP_ID`).
 
 #### Weekly duty rotation
 
@@ -202,7 +203,9 @@ Operational caution:
 - `tsc --noEmit` type-checks the sources and the tests in strict mode via [tsconfig.json](tsconfig.json).
 - Local execution uses `ts-node` with SWC.
 - Jest uses `@swc/jest` through [jest.config.ts](jest.config.ts).
-- ESLint uses the flat config in [eslint.config.mjs](eslint.config.mjs): the recommended `typescript-eslint` rules plus `@stylistic` formatting rules.
+- [eslint.config.mjs](eslint.config.mjs) combines `typescript-eslint`,
+  `@stylistic`, `eslint-plugin-import-x` and `eslint-plugin-jsdoc`. The local
+  `no-single-line-block-comment` rule also covers inline block comments.
 - Use `//` for single-line comments. Put the opening and closing delimiters of block comments on separate lines.
 - Leave one blank line before each block comment, except at the start of a file or interface.
 - In `src/` and the CLI entrypoint, write a JSDoc description for interfaces and their properties, type aliases, enums, classes, methods, named module functions and exported constants.
@@ -235,8 +238,9 @@ There is no production build step or output directory in this repository.
 
 ### Point the automation at different data sources
 
-- Notion database IDs and the Slack channel ID are defined in [src/config.ts](src/config.ts).
-- Changing those IDs changes the external systems affected by `yarn start`, so treat that as an operational change rather than a refactor.
+- Update the Notion database IDs, `SLACK_CHANNEL` and `DUTY_GROUP_ID` in
+  [src/config.ts](src/config.ts) for the target workspace. Verify the group
+  ID before a live run because the bot replaces its entire membership.
 
 ### Run tests while iterating
 
@@ -258,7 +262,8 @@ Check that:
 
 ### `yarn start` writes to the wrong workspace or channel
 
-This project does not read database IDs or the Slack channel from the environment. Review [src/config.ts](src/config.ts) before running the script.
+Check the Notion database IDs, Slack channel ID and duty group ID in
+[src/config.ts](src/config.ts). Environment variables only supply credentials.
 
 ### No pairs are created for one teammate
 
@@ -289,7 +294,13 @@ database, then run the workflow again.
 
 ### Tests pass but the live run is still risky
 
-The unit tests cover pure helpers and the run orchestration with Notion and Slack mocked: pairing, vacation availability, Notion retries and query filters, the dry run and the rerun guard, and Slack message formatting. They do not exercise live Notion or Slack API calls. Use `yarn start --dry-run` to check a change against live data, and treat `yarn start` as an integration action with side effects.
+The tests cover pairing, vacation availability, weekly duty rotation,
+observers, Notion retries and filters, dry runs and the rerun guard. Slack
+tests check announcements and group updates, including rejected requests
+and unexpected membership. The tests mock both services.
+
+Use `yarn start --dry-run` to preview the plan with live Notion data. This
+preview skips Slack calls, so it cannot verify the bot's permissions.
 
 ## Additional Resources
 

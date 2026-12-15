@@ -241,9 +241,8 @@ export const parseTeamMember = (page: PageObjectResponse): TeamMember => {
     const observerProperty = page.properties[TeamMembersColumn.DutyObserver];
     const dutyObserver = observerProperty?.type === 'checkbox' && observerProperty.checkbox;
 
-    const name = nameProperty?.type === 'title' && nameProperty.title.length > 0
-        ? nameProperty.title[0].plain_text
-        : 'Unknown';
+    const title = nameProperty?.type === 'title' ? nameProperty.title : [];
+    const name = title.map((part) => part.plain_text).join('').trim() || 'Unknown';
     const slackId = slackProperty?.type === 'rich_text'
         ? slackProperty.rich_text.map((part) => part.plain_text).join('').trim()
         : '';
@@ -427,7 +426,7 @@ const getPreviousPairSessions = async (now: Date): Promise<PairSession[]> => {
  */
 const addPairSession = async (pair: Pair<TeamMember>): Promise<CreatePageResponse> => {
     const today = new Date();
-    const dateString = format(today, 'yyyy-MM-dd'); // Format the date to 'YYYY-MM-DD'
+    const dateString = format(today, 'yyyy-MM-dd');
 
     const response = await notion.pages.create({
         parent: { database_id: PAIR_SESSIONS_TABLE_ID },
@@ -447,7 +446,7 @@ const addPairSession = async (pair: Pair<TeamMember>): Promise<CreatePageRespons
             [PairSessionsColumn.Date]: {
                 type: 'date',
                 date: {
-                    start: dateString, // Use formatted date string here
+                    start: dateString,
                 },
             },
         },
@@ -791,8 +790,13 @@ const FIRST_DUTY_MONDAY = '2026-12-14';
  */
 const getDuty = (teamMembers: TeamMember[], vacations: Vacation[], now: Date): TeamMember | null => {
     const roster = teamMembers.filter((member) => member.slackId).sort((a, b) => a.id.localeCompare(b.id));
-    if (new Set(roster.map((member) => member.slackId)).size !== roster.length) {
-        throw new Error('Duplicate Slack ID in the enabled Notion team members');
+    const namesBySlackId = new Map<string, string>();
+    for (const { slackId, name } of roster) {
+        const previous = namesBySlackId.get(slackId);
+        if (previous !== undefined) {
+            throw new Error(`Duplicate Slack ID ${slackId} for ${previous} and ${name} in Notion`);
+        }
+        namesBySlackId.set(slackId, name);
     }
 
     // Replay past weeks so the next turn follows the person who covered a vacation.

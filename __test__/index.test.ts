@@ -32,9 +32,9 @@ describe('describePlan', () => {
                 + '\nOn duty: Alice\nDuty group: Alice, John');
     });
 
-    it('says when there are no pairs', () => {
+    it('reports an empty plan and leaves the duty group unchanged', () => {
         expect(describePlan({ pairs: [], unpaired: [], onVacation: [], duty: null, dutyGroup: [] }))
-            .toContain('Pairs:\n(none)');
+            .toBe('Pairs:\n(none)\nOn duty: nobody available\nDuty group: unchanged');
     });
 });
 
@@ -64,6 +64,14 @@ describe('main', () => {
         expect(addPairSessions).toHaveBeenCalledWith(plan.pairs);
         expect(publishToSlack).toHaveBeenCalledWith(plan);
         expect(updateDutyGroup).toHaveBeenCalledWith(['UALICE', 'UJOHN']);
+    });
+
+    it('does not announce pairs if saving them to Notion fails', async () => {
+        const failure = new Error('Notion unavailable');
+        jest.mocked(addPairSessions).mockRejectedValueOnce(failure);
+
+        await expect(main({ dryRun: false })).rejects.toBe(failure);
+        expect(publishToSlack).not.toHaveBeenCalled();
     });
 
     it('previews duty without touching Slack or Notion', async () => {

@@ -2,21 +2,35 @@
 
 ## Project Overview
 
-This repository automates weekly pair-programming assignments for a team. It reads team members, vacations, and previous pair sessions from Notion, computes the least-repeated pairings for the current week, creates new planned pair-session records in Notion, and posts the resulting pairs to Slack.
-
-The codebase is a small TypeScript CLI-style automation project intended to run locally or from GitHub Actions on a schedule.
+This TypeScript CLI plans weekly pairs and rotates developer duty. It reads
+the roster, vacations and session history from Notion to minimize repeated
+pairings and choose a developer available all week. It updates the Slack
+duty group, saves planned sessions in Notion and announces the plan in Slack.
 
 ## Technical Context
 
 - Language/Version: TypeScript `~6.0.3`; CI runs on Node.js `24`; local execution uses `ts-node` with SWC.
 - Primary Dependencies: `@notionhq/client`, `@slack/web-api`, `date-fns`, `dotenv`.
-- Tooling: Jest `^30`, `@swc/jest`, ESLint `^10` flat config with `typescript-eslint` and `@stylistic`, `tsc --noEmit`.
+- Jest `^30` uses `@swc/jest`. ESLint `^10` uses a flat config with
+  `typescript-eslint`, `@stylistic`, `eslint-plugin-jsdoc` and a local rule
+  against single-line block comments. Run `tsc --noEmit` for type checking.
 - Storage: Notion databases accessed through the Notion API. There is no local database or persisted application state in the repo.
-- External Services: Slack Web API for publishing the weekly announcement.
+- The Slack Web API replaces duty group membership and posts the weekly
+  announcement. Group updates require the `usergroups:write` bot scope.
 - Target Platform: Node.js automation run locally and in GitHub Actions workflows.
 - Project Type: Single-package internal automation script.
 - Performance Goals: N/A; no explicit performance targets are documented.
-- Constraints: A real run requires `NOTION_API_KEY` and `SLACK_TOKEN`, a dry run only `NOTION_API_KEY`; Notion database IDs and the Slack channel ID are hard-coded in `src/config.ts`; a member on vacation for three or more of the five working days of the week gets no pair (`getAvailableTeamMembers` in `src/notion.ts`); a past session counts half as much with every 4 weeks of age (`getSessionWeight` in `src/notion.ts`), so the repeat score favors the pairs that have not met for longest; when the available team size is odd, exactly one member sits out: among pairings with the lowest repeat score, the algorithm leaves out the member with the largest total weight of past sessions (ties broken by the smaller id).
+- A real run requires `NOTION_API_KEY` and `SLACK_TOKEN`. A dry run requires
+  only `NOTION_API_KEY`. See `src/config.ts` for the Notion database IDs,
+  Slack channel ID and `DUTY_GROUP_ID`.
+- In `src/notion.ts`, `getAvailableTeamMembers` excludes teammates away for
+  at least three weekdays from pairing. Duty requires a Slack ID and all
+  five weekdays free of vacation. Enabled observers stay in the group even
+  on vacation. See [Weekly duty rotation](DEVELOPMENT.md#weekly-duty-rotation).
+- `getSessionWeight` in `src/notion.ts` halves the weight of a session every
+  four weeks to favor pairs that have not met for longest. For an odd team,
+  among plans with the lowest repeat score, the teammate with the greatest
+  total past session weight sits out. Ties favor the smaller ID.
 - Scale/Scope: Small internal team workflow, not a general-purpose public service.
 
 ## Project Structure
@@ -25,13 +39,14 @@ The codebase is a small TypeScript CLI-style automation project intended to run 
 .
 ├── .github/                         # GitHub Actions configuration
 │   └── workflows/                  # CI and scheduled automation workflows
-├── __test__/                       # Jest unit tests for pairing logic, run orchestration, and Slack message formatting
+├── __test__/                       # Jest tests for planning, orchestration and Slack updates
+│   └── duty.test.ts                # Rotation, vacations and observer membership
 ├── src/                            # Application source code
-│   ├── config.ts                   # Hard-coded Notion database IDs and Slack channel ID
-│   ├── index.ts                    # Top-level orchestration for fetching, storing, and publishing pairs
-│   ├── notion.ts                   # Notion access plus pair-generation logic
-│   ├── slack.ts                    # Slack message building and posting
-│   └── types.ts                    # Shared TypeScript types for team members and pairs
+│   ├── config.ts                   # Notion database, Slack channel and duty group IDs
+│   ├── index.ts                    # Rerun guard, preview and weekly updates
+│   ├── notion.ts                   # Notion access, pairing and duty rotation
+│   ├── slack.ts                    # Duty group updates and weekly announcements
+│   └── types.ts                    # Team members, pairs and weekly plan
 ├── dev.env                         # Example environment variable template
 ├── eslint.config.mjs               # ESLint flat config
 ├── index.ts                        # CLI entrypoint with top-level error handling
@@ -46,12 +61,11 @@ The codebase is a small TypeScript CLI-style automation project intended to run 
 ```bash
 yarn install
 
-# Print this week's pairs without writing to Notion or posting to Slack;
-# requires a .env file with NOTION_API_KEY
+# Preview pairs, duty and group members with NOTION_API_KEY in .env
 yarn start --dry-run
 
-# Run the workflow for real: writes to Notion and posts to Slack;
-# requires a .env file with NOTION_API_KEY and SLACK_TOKEN
+# Live run with NOTION_API_KEY and SLACK_TOKEN in .env
+# Updates the Slack group, writes Notion sessions and posts to Slack
 yarn start
 
 # Lint and type-check
@@ -78,9 +92,10 @@ Notes:
 - Verify that any new or changed code still follows the Code Guidelines section in this file before considering the task complete.
 - Keep command names and workflow behavior aligned with `.github/workflows/` when editing scripts, CI, or entrypoints.
 - Preserve the required environment-variable interface: use `NOTION_API_KEY` and `SLACK_TOKEN`, and never hard-code secret values in source files or documentation.
-- You MUST check a change against live data with `yarn start --dry-run`. You MUST NOT run
-  `yarn start` without `--dry-run` unless the user asks for a real run: it creates Notion
-  records and posts to the team Slack channel.
+- You MUST check a change against live data with `yarn start --dry-run`.
+  You MUST NOT run `yarn start` without `--dry-run` unless the user asks
+  for a real run. It can replace Slack group membership, create Notion
+  records and post to the team channel.
 - Keep the rerun guard in `src/index.ts`: a real run MUST do nothing when the integration
   has already created pair sessions this week.
 - If you change the vacation rule, you MUST keep it based on the whole week, Monday to Friday, not on the day of the run: a member who leaves on Tuesday or Wednesday for the rest of the week must not get a pair.
@@ -91,12 +106,22 @@ Notes:
 ### Architecture
 
 - Keep `index.ts` limited to process startup and fatal-error handling.
-- Keep `src/index.ts` as the orchestration layer that wires together data retrieval, pair creation, and Slack publication.
+- Keep orchestration in `src/index.ts`. Confirm any duty group change before
+  creating Notion sessions so a failed update can be retried. Announce
+  pairs only after Notion saves them.
 - Keep pure transformation logic isolated where practical. Pair-generation helpers and message-formatting helpers should stay deterministic and testable without calling external APIs.
 - Keep Notion-specific access patterns centralized in `src/notion.ts` and Slack-specific publishing in `src/slack.ts` unless there is a strong reason to split modules further.
 
 ### Code Quality
 
+- Use `//` for single-line comments. Keep block comments multiline and
+  leave a blank line before them except at the start of a file or interface.
+- In `src/` and root `index.ts`, describe interfaces, their properties, type
+  aliases, enums, classes, methods, named module functions and exported
+  constants in JSDoc. Describe each `@param`, including destructured
+  properties. Use `@return` for results and promise completion, including
+  `Promise<void>`. Omit it for synchronous `void` functions. Keep types in
+  TypeScript.
 - Follow the existing TypeScript strictness settings and provide explicit function return types; the ESLint configuration requires them.
 - Preserve the current formatting style: 4-space indentation, max line length 120, and named exports over default exports.
 - Prefer small helper functions with clear data flow over broad mutable state.
@@ -106,6 +131,8 @@ Notes:
 ### Testing
 
 - Write Jest tests under `__test__/`.
+- Check rotation and observer membership in `__test__/duty.test.ts`.
+  Exercise Slack confirmations and failures in `__test__/slack.test.ts`.
 - Prefer unit tests around pure helpers such as pair generation and message rendering; avoid live Notion or Slack network calls in tests.
 - Keep fixtures concise and intention-revealing. For pairing logic, assert the resulting pair combinations or invariants directly.
 - If algorithm behavior changes, add coverage for edge cases such as repeated historical pairs, vacations, and odd numbers of available members.

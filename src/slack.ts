@@ -1,4 +1,4 @@
-import { Block, WebClient } from '@slack/web-api';
+import { Block, WebAPIPlatformError, WebClient } from '@slack/web-api';
 
 import { Pair, PairingPlan, TeamMember } from './types';
 import { DUTY_GROUP_ID, SLACK_CHANNEL } from './config';
@@ -13,11 +13,21 @@ const web = new WebClient(process.env.SLACK_TOKEN);
  * @return A promise that resolves once Slack confirms the exact group membership.
  */
 export const updateDutyGroup = async (userIds: string[]): Promise<void> => {
-    const { usergroup } = await web.usergroups.users.update({ usergroup: DUTY_GROUP_ID, users: userIds.join(',') });
+    const users = userIds.join(',');
+    const { usergroup } = await web.usergroups.users.update({ usergroup: DUTY_GROUP_ID, users })
+        .catch((error: unknown): never => {
+            if (error instanceof WebAPIPlatformError) {
+                throw new Error(`Slack rejected group ${DUTY_GROUP_ID} with members [${users}] (${error.data.error})`);
+            }
+            throw error;
+        });
+
     const confirmed = new Set(usergroup?.users);
     if (usergroup?.id !== DUTY_GROUP_ID || usergroup.users?.length !== userIds.length
         || !userIds.every((id) => confirmed.has(id))) {
-        throw new Error('Slack did not confirm the expected duty group membership.');
+        const returned = usergroup?.users?.join(',') ?? 'unreported';
+        throw new Error(`Slack did not confirm group ${DUTY_GROUP_ID} (received ${usergroup?.id ?? 'no group'}). `
+            + `Expected members [${users}], received [${returned}].`);
     }
 };
 

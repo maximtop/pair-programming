@@ -364,15 +364,17 @@ describe('Notion page parsing', () => {
 
     const text = (value: string): { plain_text: string } => ({ plain_text: value });
 
-    it('parses a team member', () => {
+    it('joins and trims all parts of the name and Slack ID', () => {
         const page = createPage({
-            Name: { type: 'title', title: [text('Alice')] },
+            Name: { type: 'title', title: [text(' Alice '), text('Smith ')] },
             Slack: { type: 'rich_text', rich_text: [text('alice')] },
             'Slack ID': { type: 'rich_text', rich_text: [text(' U1'), text('23 ')] },
             'Duty observer': { type: 'checkbox', checkbox: true },
         });
 
-        expect(parseTeamMember(page)).toEqual({ id: 'page-1', name: 'Alice', slackId: 'U123', dutyObserver: true });
+        expect(parseTeamMember(page)).toEqual({
+            id: 'page-1', name: 'Alice Smith', slackId: 'U123', dutyObserver: true,
+        });
     });
 
     it('keeps members with a missing Slack ID available for pairing', () => {

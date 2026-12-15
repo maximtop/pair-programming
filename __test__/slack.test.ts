@@ -1,10 +1,11 @@
-import { WebClient } from '@slack/web-api';
+import { WebAPIPlatformError, WebClient } from '@slack/web-api';
 
 import { DUTY_GROUP_ID } from '../src/config';
 import { buildRichMessage, buildSimpleMessage, updateDutyGroup } from '../src/slack';
 import { Pair, TeamMember } from '../src/types';
 
 jest.mock('@slack/web-api', () => ({
+    WebAPIPlatformError: jest.requireActual('@slack/web-api').WebAPIPlatformError,
     WebClient: jest.fn().mockImplementation(() => ({ usergroups: { users: { update: jest.fn() } } })),
 }));
 
@@ -12,6 +13,10 @@ describe('slack', () => {
     const duty = { id: 'alice', slackId: 'UALICE', name: 'Alice' };
     const client = jest.mocked(WebClient).mock.results[0].value as WebClient;
     const update = jest.mocked(client.usergroups.users.update);
+
+    beforeEach(() => {
+        update.mockClear();
+    });
 
     it('replaces the entire group with one member in a single call', async () => {
         update.mockResolvedValueOnce({ ok: true, usergroup: { id: DUTY_GROUP_ID, users: ['UALICE'] } });
@@ -30,7 +35,22 @@ describe('slack', () => {
     it('rejects a confirmation that omits an observer even with the expected member count', async () => {
         const users = ['UALICE', 'UALICE'];
         update.mockResolvedValueOnce({ ok: true, usergroup: { id: DUTY_GROUP_ID, users } });
-        await expect(updateDutyGroup(['UALICE', 'UBOB'])).rejects.toThrow('Slack did not confirm');
+        await expect(updateDutyGroup(['UALICE', 'UBOB'])).rejects.toThrow(
+            'Expected members [UALICE,UBOB], received [UALICE,UALICE]',
+        );
+    });
+
+    it('reports the requested members and Slack error when the API rejects the update', async () => {
+        update.mockRejectedValueOnce(new WebAPIPlatformError({ ok: false, error: 'invalid_user' }));
+        await expect(updateDutyGroup(['UALICE', 'UBOB'])).rejects.toThrow(
+            `Slack rejected group ${DUTY_GROUP_ID} with members [UALICE,UBOB] (invalid_user)`,
+        );
+    });
+
+    it('preserves transport errors from Slack', async () => {
+        const failure = new Error('Connection lost');
+        update.mockRejectedValueOnce(failure);
+        await expect(updateDutyGroup(['UALICE'])).rejects.toBe(failure);
     });
 
     it.each([
