@@ -194,8 +194,7 @@ Operational caution:
 - A manual run of [generate-pairs.yml](.github/workflows/generate-pairs.yml) performs live writes to Notion and Slack unless you tick its `dry_run` input.
 - With `dry_run` ticked, the workflow runs `yarn start --dry-run` and only prints the plan to the job log.
 - Run that workflow without `dry_run` only when you are prepared for those external side effects.
-- The schedule is Monday 05:05 in `Europe/Nicosia`. GitHub starts scheduled runs hours late (5 to 9 hours in autumn 2026), so the early schedule brings the pairs to Slack around midday instead of the afternoon. Keep the run on Monday: the week of the rerun guard and of the vacation rule starts on Monday.
-- The workflow runs `yarn start` with `TZ=Europe/Nicosia`, so the week starts on Monday in the team’s time zone and dates match a local run. Keep it in step with the `timezone` of the schedule.
+- The workflow uses `TZ=Europe/Nicosia` for the rerun guard and the Monday to Friday vacation checks.
 - The workflow’s `concurrency` group makes runs wait for each other. Keep it: the rerun guard reads Notion before writing, so two overlapping runs would both pass it.
 
 ### Code style and tooling
@@ -215,11 +214,51 @@ Operational caution:
 
 ### Build behavior
 
-There is no production build step or output directory in this repository.
+The bot runs directly from TypeScript sources. Run `yarn lint` and `yarn test`
+to check it.
 
-- This project runs directly from TypeScript sources.
-- Validation is done through `yarn lint` and `yarn test`.
-- Scheduled execution is handled by [generate-pairs.yml](.github/workflows/generate-pairs.yml).
+## Cloudflare Scheduler
+
+The private [Worker](scheduler/) sends one dispatch request to
+[Generate pairs](.github/workflows/generate-pairs.yml) on `master` each Monday
+at 07:00 UTC (09:00 in winter and 10:00 in summer in Cyprus). Its cron
+`0 7 * * MON` is the only automatic trigger. GitHub still supports manual runs.
+
+Use Node.js 24 and the scheduler's separate Yarn lockfile with Wrangler
+`4.173.1`. Run these local checks from the repository root.
+
+```bash
+yarn --cwd scheduler install --frozen-lockfile
+yarn --cwd scheduler test
+yarn --cwd scheduler typecheck
+yarn --cwd scheduler wrangler deploy --dry-run
+```
+
+### Operational sequence
+
+Get separate approval for GitHub dispatches, deployment, publication and rollback.
+The scheduler preview starts a real GitHub Actions run with `dry_run: true`.
+It reads Notion and skips all writes, so it cannot verify Slack write access.
+
+1. Keep the GitHub schedule active on `master`. Supply `GITHUB_TOKEN` through the
+   environment using a fine-grained token limited to `maximtop/pair-programming`
+   with Actions write access. Run `yarn --cwd scheduler preview` and use the
+   logged run ID to confirm one successful run on `master` with the weekly plan
+   and `Dry run: Notion and Slack are unchanged.` in the log.
+2. Outside the Monday run window, deploy with project-local Wrangler and set
+   the encrypted Worker secret `GITHUB_TOKEN`. Leave the Notion and Slack
+   credentials in GitHub. The Worker always dispatches with `dry_run: false`.
+   Allow up to 15 minutes for propagation. Verify a single cron, enabled logs,
+   disabled `workers_dev` and `preview_urls`, and no routes, domains or HTTP handler.
+3. With the Worker ready, land the removal of the GitHub schedule on `master`
+   and verify the default-branch workflow before Monday. If it cannot land in
+   time, disable the Worker trigger until the next cutover window.
+4. On the first eligible Monday, match the Worker event and run ID to one
+   GitHub run. Compare planned and saved sessions, expected duty membership
+   and the single Slack announcement.
+5. To roll back, disable the Worker trigger, check for pending runs and restore
+   `5 5 * * 1` with `timezone: Europe/Nicosia` on `master`. Manual dispatch
+   stays available throughout.
 
 ## Common Tasks
 
@@ -259,6 +298,20 @@ Check that:
 - `.env` exists in the repository root
 - `NOTION_API_KEY` is valid and has access to the configured Notion databases
 - `SLACK_TOKEN` can post to the channel and update the duty group configured in [src/config.ts](src/config.ts)
+
+### The weekly dispatch failed or is missing
+
+The Worker logs the scheduled time, outcome, HTTP status and run ID when
+available. If GitHub rejects the dispatch, check token expiry, repository
+access for `maximtop/pair-programming` and workflow state. Renew the token
+if needed, update the Worker secret, and verify the renewed credential with
+an authorized dry run. For a missing or uncertain dispatch, check
+[the workflow history](https://github.com/maximtop/pair-programming/actions/workflows/generate-pairs.yml)
+before using **Run workflow** on `master`, so a delayed run is not duplicated.
+If a run fails after session saves, check Notion and Slack first and follow
+[the recovery instructions](#the-run-says-pairs-are-already-generated) only
+when regenerating the week intentionally. In a no-pair week, a retry can
+repeat the duty update. A dry run does not verify Slack write permission.
 
 ### `yarn start` writes to the wrong workspace or channel
 

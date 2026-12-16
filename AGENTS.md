@@ -17,8 +17,10 @@ duty group, saves planned sessions in Notion and announces the plan in Slack.
 - Storage: Notion databases accessed through the Notion API. There is no local database or persisted application state in the repo.
 - The Slack Web API replaces duty group membership and posts the weekly
   announcement. Group updates require the `usergroups:write` bot scope.
-- Target Platform: Node.js automation run locally and in GitHub Actions workflows.
-- Project Type: Single-package internal automation script.
+- The Node.js bot runs locally or in GitHub Actions. A private Cloudflare
+  Worker dispatches `generate-pairs.yml` on `master` each Monday at 07:00 UTC
+  (09:00 in winter and 10:00 in summer in Cyprus).
+- The scheduler uses its own Yarn lockfile and pins Wrangler `4.173.1`.
 - Performance Goals: N/A; no explicit performance targets are documented.
 - A real run requires `NOTION_API_KEY` and `SLACK_TOKEN`. A dry run requires
   only `NOTION_API_KEY`. See `src/config.ts` for the Notion database IDs,
@@ -38,7 +40,7 @@ duty group, saves planned sessions in Notion and announces the plan in Slack.
 ```text
 .
 ├── .github/                         # GitHub Actions configuration
-│   └── workflows/                  # CI and scheduled automation workflows
+│   └── workflows/                  # CI and manual automation workflows
 ├── __test__/                       # Jest tests for planning, orchestration and Slack updates
 │   └── duty.test.ts                # Rotation, vacations and observer membership
 ├── src/                            # Application source code
@@ -47,6 +49,10 @@ duty group, saves planned sessions in Notion and announces the plan in Slack.
 │   ├── notion.ts                   # Notion access, pairing and duty rotation
 │   ├── slack.ts                    # Duty group updates and weekly announcements
 │   └── types.ts                    # Team members, pairs and weekly plan
+├── scheduler/                      # Private Cloudflare Worker dispatching the weekly workflow
+│   ├── src/                        # Scheduled handler and local dispatch preview
+│   ├── test/                       # Dispatch tests with mocked GitHub requests
+│   └── wrangler.jsonc              # Cron, logs and private routing
 ├── dev.env                         # Example environment variable template
 ├── eslint.config.mjs               # ESLint flat config
 ├── index.ts                        # CLI entrypoint with top-level error handling
@@ -76,6 +82,14 @@ yarn test
 
 # Run a single Jest file while iterating
 yarn test __test__/notion.test.ts
+
+# Scheduler has separate dependencies, tests and type-checking
+yarn --cwd scheduler install --frozen-lockfile
+yarn --cwd scheduler test
+yarn --cwd scheduler typecheck
+
+# Only with approval and GITHUB_TOKEN in the environment. Starts a GitHub Actions dry run.
+yarn --cwd scheduler preview
 ```
 
 Notes:
@@ -83,6 +97,10 @@ Notes:
 - There is no dedicated production build script. The project executes directly with `ts-node -r @swc/register`.
 - CI runs `yarn lint` and `yarn test` on pull requests and on pushes to `master` with Yarn and Node.js 24; see `.github/workflows/`.
 - The workflows install with `yarn install --frozen-lockfile`: commit `yarn.lock` together with any change to `package.json`.
+- For scheduler changes, run the separate tests and type check above.
+  Keep `GITHUB_TOKEN` in an encrypted Worker secret. See the
+  [scheduler guide](DEVELOPMENT.md#cloudflare-scheduler) for deployment and
+  [recovery](DEVELOPMENT.md#the-weekly-dispatch-failed-or-is-missing).
 
 ## Contribution Instructions
 
@@ -91,6 +109,9 @@ Notes:
 - Update or add unit tests whenever behavior changes, especially for pairing selection logic and Slack message formatting.
 - Verify that any new or changed code still follows the Code Guidelines section in this file before considering the task complete.
 - Keep command names and workflow behavior aligned with `.github/workflows/` when editing scripts, CI, or entrypoints.
+- Keep Cloudflare as the only automatic trigger. Preserve `workflow_dispatch`,
+  `dry_run` defaulting to `false`, the `generate-pairs` concurrency group and
+  `TZ=Europe/Nicosia`. Get separate approval for deployment and GitHub dispatches.
 - Preserve the required environment-variable interface: use `NOTION_API_KEY` and `SLACK_TOKEN`, and never hard-code secret values in source files or documentation.
 - You MUST check a change against live data with `yarn start --dry-run`.
   You MUST NOT run `yarn start` without `--dry-run` unless the user asks
