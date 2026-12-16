@@ -1,2 +1,5 @@
 .env
 node_modules
+scheduler/.dev.vars*
+scheduler/.env.*
+scheduler/.wrangler/

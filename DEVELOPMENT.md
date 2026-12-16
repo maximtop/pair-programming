@@ -7,14 +7,13 @@ This project is a small Node.js automation script that runs locally or in GitHub
 Required tools:
 
 - Node.js `24.x` to match CI and GitHub Actions workflows
-- Yarn Classic `1.x` (`1.22.5` is installed in this workspace)
+- Yarn Classic `1.x`
 - A Notion integration token with access to the configured databases
 - A Slack token that can post to the configured channel and update the duty group
 
 Version notes:
 
 - GitHub Actions uses Node.js `24` in the repository workflows.
-- In this workspace, `yarn lint` and `yarn test` were verified successfully on Node.js `24.14.0`.
 - GitHub-hosted runners are migrating JavaScript actions from Node 20 to Node 24. This repository now runs both workflow action dependencies and repository commands on Node.js `24` in GitHub Actions.
 
 Repository documents:
@@ -168,7 +167,8 @@ The repository does not currently document a branch naming convention or pull re
 
 What is verifiable from the repo today:
 
-- CI runs `yarn lint` and `yarn test` in GitHub Actions.
+- CI runs `yarn lint` and `yarn test` at the root. A separate job installs
+  from `scheduler/yarn.lock` and runs `yarn typecheck` and `yarn test` in `scheduler/`.
 - The lint and test workflows run on pull requests, on pushes to `master`, and via manual dispatch.
 - The workflows install with `yarn install --frozen-lockfile`, so commit `yarn.lock` together with any change to `package.json`.
 - Before opening or updating a pull request, you should have local `yarn lint` and `yarn test` results that match CI expectations.
@@ -194,8 +194,7 @@ Operational caution:
 - A manual run of [generate-pairs.yml](.github/workflows/generate-pairs.yml) performs live writes to Notion and Slack unless you tick its `dry_run` input.
 - With `dry_run` ticked, the workflow runs `yarn start --dry-run` and only prints the plan to the job log.
 - Run that workflow without `dry_run` only when you are prepared for those external side effects.
-- The schedule is Monday 05:05 in `Europe/Nicosia`. GitHub starts scheduled runs hours late (5 to 9 hours in autumn 2026), so the early schedule brings the pairs to Slack around midday instead of the afternoon. Keep the run on Monday: the week of the rerun guard and of the vacation rule starts on Monday.
-- The workflow runs `yarn start` with `TZ=Europe/Nicosia`, so the week starts on Monday in the team’s time zone and dates match a local run. Keep it in step with the `timezone` of the schedule.
+- The workflow uses `TZ=Europe/Nicosia` for the rerun guard and the Monday to Friday vacation checks.
 - The workflow’s `concurrency` group makes runs wait for each other. Keep it: the rerun guard reads Notion before writing, so two overlapping runs would both pass it.
 
 ### Code style and tooling
@@ -208,18 +207,79 @@ Operational caution:
   `no-single-line-block-comment` rule also covers inline block comments.
 - Use `//` for single-line comments. Put the opening and closing delimiters of block comments on separate lines.
 - Leave one blank line before each block comment, except at the start of a file or interface.
-- In `src/` and the CLI entrypoint, write a JSDoc description for interfaces and their properties, type aliases, enums, classes, methods, named module functions and exported constants.
+- In `src/`, `scheduler/src/` and the CLI entrypoint, write a JSDoc description for interfaces and their properties, type aliases, enums, classes, methods, named module functions and exported constants.
 - Describe each function parameter with `@param`, including destructured properties such as `options.dryRun`.
 - Use `@return` to describe the result or when a `Promise<void>` resolves. Omit it for synchronous `void` functions. Keep types in TypeScript. Run `yarn lint` to check the documentation.
 - The current lint rules require explicit function return types and 4-space indentation.
 
 ### Build behavior
 
-There is no production build step or output directory in this repository.
+The bot runs directly from TypeScript sources. Run `yarn lint` and `yarn test`
+to check it.
 
-- This project runs directly from TypeScript sources.
-- Validation is done through `yarn lint` and `yarn test`.
-- Scheduled execution is handled by [generate-pairs.yml](.github/workflows/generate-pairs.yml).
+## Cloudflare Scheduler
+
+The private [Worker](scheduler/) sends one dispatch request to
+[Generate pairs](.github/workflows/generate-pairs.yml) on `master` each Monday
+at 07:00 UTC (09:00 in winter and 10:00 in summer in Cyprus). Its cron
+`0 7 * * MON` is the only automatic trigger. GitHub still supports manual runs.
+Keep the trigger on Monday in `Europe/Nicosia` when changing the UTC cron.
+The rerun guard and vacation checks use the local Monday as the start of the week.
+
+Use Node.js 24 and the scheduler's separate Yarn lockfile with Wrangler
+`4.173.1`. Run these local checks from the repository root.
+
+```bash
+yarn --cwd scheduler install --frozen-lockfile
+yarn --cwd scheduler test
+yarn --cwd scheduler typecheck
+yarn --cwd scheduler wrangler deploy --dry-run
+```
+
+### One-time migration from GitHub scheduling
+
+Keep the GitHub schedule active on `master` until the preview and Worker
+checks below pass. Then merge the schedule removal and verify that
+`generate-pairs.yml` on `master` has only `workflow_dispatch` before Monday.
+If the removal cannot land in time, disable the Worker trigger until the
+next migration window.
+
+### Deployment and verification
+
+Get separate approval for GitHub dispatches, deployment, publication and rollback.
+The scheduler preview starts a real GitHub Actions run with `dry_run: true`.
+It reads Notion and skips all writes, so it cannot verify Slack write access.
+
+1. Supply `GITHUB_TOKEN` through the environment for `yarn --cwd scheduler preview`.
+   Use a fine-grained token limited to `maximtop/pair-programming` with Actions
+   write access. Confirm the logged run ID matches a successful run on `master`
+   with the weekly plan and `Dry run: Notion and Slack are unchanged.` in the log.
+2. Outside the Monday run window, run `yarn --cwd scheduler wrangler deploy`.
+   On first deployment or token rotation, run
+   `yarn --cwd scheduler wrangler secret put GITHUB_TOKEN` and enter the token
+   at the prompt. Keep Notion and Slack credentials in GitHub.
+3. Run `yarn --cwd scheduler wrangler secret list` and verify that
+   `GITHUB_TOKEN` is present as `secret_text`. This confirms the binding exists.
+   The preview checks the token supplied locally.
+4. Allow up to 15 minutes for trigger propagation. Verify one Monday cron,
+   enabled logs, disabled `workers_dev` and `preview_urls`, and no routes,
+   custom domains or HTTP handler.
+5. On the first Monday, match the Worker event and run ID to one live GitHub
+   run with `dry_run: false`. Check saved sessions, duty membership and the
+   announcement against the plan.
+
+### Monitoring and rollback
+
+The Worker logs failures but sends no alert if GitHub never creates a run.
+On Monday at 10:30 Cyprus time, check [workflow history](https://github.com/maximtop/pair-programming/actions/workflows/generate-pairs.yml)
+for one successful live run on `master` since 07:00 UTC. Exclude previews
+marked `Dry run: Notion and Slack are unchanged.` If the run is missing,
+duplicated, pending or failed, follow the [recovery steps](#the-weekly-dispatch-failed-or-is-missing).
+Set a renewal reminder when issuing a token with an expiration date.
+
+To roll back to GitHub scheduling, disable the Worker trigger, check for
+pending runs and restore `5 5 * * 1` with `timezone: Europe/Nicosia` on
+`master`. Manual dispatch stays available throughout.
 
 ## Common Tasks
 
@@ -259,6 +319,23 @@ Check that:
 - `.env` exists in the repository root
 - `NOTION_API_KEY` is valid and has access to the configured Notion databases
 - `SLACK_TOKEN` can post to the channel and update the duty group configured in [src/config.ts](src/config.ts)
+
+### The weekly dispatch failed or is missing
+
+Always check [workflow history](https://github.com/maximtop/pair-programming/actions/workflows/generate-pairs.yml)
+before using **Run workflow** on `master`. The Worker logs the scheduled time,
+outcome, HTTP status and run ID when available. It never retries automatically.
+
+- `uncertain` covers network errors, HTTP 408, server errors and HTTP 200
+  responses without a usable run ID. GitHub may already have started the run.
+- For `rejected`, check token expiry, repository access and workflow state.
+  For `missing_credential`, check the Worker secret binding. When rotating the
+  token, follow [deployment and verification](#deployment-and-verification).
+
+If a run fails after session saves, check Notion and Slack first and follow
+[the recovery instructions](#the-run-says-pairs-are-already-generated) only
+when regenerating the week intentionally. In a no-pair week, a retry can
+repeat the duty update. A dry run does not verify Slack write permission.
 
 ### `yarn start` writes to the wrong workspace or channel
 

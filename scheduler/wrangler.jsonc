@@ -1,0 +1,13 @@
+{
+    "name": "pair-programming-scheduler",
+    "main": "src/index.ts",
+    "compatibility_date": "2026-12-16",
+    "triggers": {
+        "crons": ["0 7 * * MON"]
+    },
+    "workers_dev": false,
+    "preview_urls": false,
+    "observability": {
+        "enabled": true
+    }
+}
