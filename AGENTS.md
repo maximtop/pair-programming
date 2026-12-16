@@ -95,7 +95,8 @@ yarn --cwd scheduler preview
 Notes:
 
 - There is no dedicated production build script. The project executes directly with `ts-node -r @swc/register`.
-- CI runs `yarn lint` and `yarn test` on pull requests and on pushes to `master` with Yarn and Node.js 24; see `.github/workflows/`.
+- CI runs root lint and tests plus a separate scheduler job for type checking
+  and tests on pull requests and pushes to `master`. Both packages use Node.js 24.
 - The workflows install with `yarn install --frozen-lockfile`: commit `yarn.lock` together with any change to `package.json`.
 - For scheduler changes, run the separate tests and type check above.
   Keep `GITHUB_TOKEN` in an encrypted Worker secret. See the
@@ -137,21 +138,23 @@ Notes:
 
 - Use `//` for single-line comments. Keep block comments multiline and
   leave a blank line before them except at the start of a file or interface.
-- In `src/` and root `index.ts`, describe interfaces, their properties, type
+- In `src/`, `scheduler/src/` and root `index.ts`, describe interfaces, their properties, type
   aliases, enums, classes, methods, named module functions and exported
   constants in JSDoc. Describe each `@param`, including destructured
   properties. Use `@return` for results and promise completion, including
   `Promise<void>`. Omit it for synchronous `void` functions. Keep types in
   TypeScript.
 - Follow the existing TypeScript strictness settings and provide explicit function return types; the ESLint configuration requires them.
-- Preserve the current formatting style: 4-space indentation, max line length 120, and named exports over default exports.
+- Use 4-space indentation and a maximum line length of 120. Prefer named exports.
+  Use a default export for the Cloudflare Worker handler in `scheduler/src/index.ts`.
 - Prefer small helper functions with clear data flow over broad mutable state.
 - When working with Notion API response objects, add narrow type guards or explicit checks around dynamic properties instead of expanding `any` usage.
 - Keep runtime configuration in environment variables or `src/config.ts`; avoid scattering IDs, channel names, or secrets across modules.
 
 ### Testing
 
-- Write Jest tests under `__test__/`.
+- Write bot tests with Jest under `__test__/` and scheduler tests with
+  `node:test` under `scheduler/test/`.
 - Check rotation and observer membership in `__test__/duty.test.ts`.
   Exercise Slack confirmations and failures in `__test__/slack.test.ts`.
 - Prefer unit tests around pure helpers such as pair generation and message rendering; avoid live Notion or Slack network calls in tests.

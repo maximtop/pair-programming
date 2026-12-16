@@ -29,7 +29,8 @@ export const dispatchWorkflow = async (
         throw new Error(`GitHub workflow dispatch ${outcome}: ${reason}`);
     };
 
-    if (!token?.trim()) {
+    const credential = token?.trim();
+    if (!credential) {
         return fail('missing_credential', 'missing GITHUB_TOKEN');
     }
 
@@ -39,7 +40,7 @@ export const dispatchWorkflow = async (
             method: 'POST',
             headers: {
                 Accept: 'application/vnd.github+json',
-                Authorization: `Bearer ${token}`,
+                Authorization: `Bearer ${credential}`,
                 'Content-Type': 'application/json',
                 'User-Agent': 'pair-programming-scheduler',
                 'X-GitHub-Api-Version': '2026-03-10',
@@ -52,22 +53,26 @@ export const dispatchWorkflow = async (
         return fail('uncertain', 'request failed');
     }
 
-    if (response.status !== 200) {
-        return fail('rejected', `HTTP ${response.status}`, response.status);
+    const { status } = response;
+    if (status !== 200) {
+        // A timeout or server failure can leave the dispatch outcome unknown.
+        const outcome = status === 408 || status >= 500 ? 'uncertain' : 'rejected';
+        return fail(outcome, `HTTP ${status}`, status);
     }
 
     const body = await response.json().catch(() => null) as { workflow_run_id?: unknown } | null;
     const runId = body?.workflow_run_id;
     if (typeof runId !== 'number' || !Number.isInteger(runId) || runId <= 0) {
-        return fail('uncertain', 'HTTP 200 without a valid workflow_run_id', response.status);
+        return fail('uncertain', 'HTTP 200 without a valid workflow_run_id', status);
     }
 
     // eslint-disable-next-line no-console
-    console.log(JSON.stringify({ scheduledTime, outcome: 'accepted', status: response.status, runId }));
+    console.log(JSON.stringify({ scheduledTime, outcome: 'accepted', status, runId }));
     return runId;
 };
 
 export default {
+
     /**
      * Dispatch the live pairing workflow when Cloudflare invokes the cron trigger.
      * @param controller Cron invocation metadata.

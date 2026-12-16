@@ -26,7 +26,7 @@ test('dispatches the scheduled live run once and logs the run ID', async (t) => 
     const { request, logs } = mockGitHub(t, Response.json({ workflow_run_id: 987654 }));
     const noRetry = t.mock.fn();
 
-    await worker.scheduled({ scheduledTime, noRetry }, env);
+    await worker.scheduled({ scheduledTime, noRetry }, { GITHUB_TOKEN: ' \nfake-secret\t ' });
 
     assert.equal(noRetry.mock.callCount(), 1);
     assert.equal(request.mock.callCount(), 1);
@@ -86,6 +86,9 @@ for (const [name, outcome, reply] of [
         status: 403,
         headers: { 'x-detail': 'sensitive header' },
     })],
+    ['reports a request timeout as uncertain', 'uncertain', new Response(null, { status: 408 })],
+    ['reports a server error as uncertain', 'uncertain', new Response('sensitive body', { status: 500 })],
+    ['reports a gateway timeout as uncertain', 'uncertain', new Response(null, { status: 504 })],
     ['reports a lost response without retrying', 'uncertain', new Error('sensitive detail')],
     ['reports a timeout without retrying', 'uncertain', new DOMException('sensitive timeout', 'TimeoutError')],
     ['reports unreadable JSON as uncertain', 'uncertain', new Response('sensitive invalid JSON')],

@@ -24,3 +24,27 @@ jobs:
 
       - name: Run jest
         run: yarn test
+
+  scheduler:
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: scheduler
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+
+      - name: Install dependencies
+        run: yarn install --frozen-lockfile
+
+      - name: Type-check the scheduler
+        run: yarn typecheck
+
+      - name: Test the scheduler
+        run: yarn test

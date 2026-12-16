@@ -45,7 +45,7 @@ export default tseslint.config(
         rules: { '@typescript-eslint/explicit-function-return-type': 'error' },
     },
     {
-        files: ['index.ts', 'src/**/*.ts'],
+        files: ['index.ts', 'src/**/*.ts', 'scheduler/src/**/*.ts'],
         settings: {
             jsdoc: { tagNamePreference: { returns: 'return' } },
         },
